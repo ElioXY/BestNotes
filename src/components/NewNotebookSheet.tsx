@@ -68,6 +68,8 @@ export function NewNotebookSheet({ open, onClose, folderId }: { open: boolean; o
         reset();
       }}
       title="Nuevo cuaderno"
+      variant="center"
+      className={styles.dialog}
     >
       <div className={styles.preview}>
         <div className={styles.previewCover}>
@@ -79,7 +81,6 @@ export function NewNotebookSheet({ open, onClose, folderId }: { open: boolean; o
             value={title}
             onChange={(e) => setTitle(e.target.value)}
             placeholder="Título del cuaderno"
-            autoFocus
           />
           <div className={styles.chips}>{PAPER_TEMPLATES.map((p) => (
             <button key={p.id} className={`${styles.chip} ${paper === p.id ? styles.chipActive : ''}`} onClick={() => setPaper(p.id)}>

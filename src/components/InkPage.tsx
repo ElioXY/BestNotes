@@ -46,7 +46,10 @@ export const InkPage = forwardRef<InkPageHandle, Props>(function InkPage(
   const activePointer = useRef<number | null>(null);
   const kind = useRef<'pen' | 'touch' | 'mouse'>('mouse');
   const drag = useRef<Drag | null>(null);
-  const passthrough = useRef(false);
+  const rectRef = useRef<DOMRect | null>(null);
+  const pendingResize = useRef(false);
+  const lastPenAt = useRef(0);
+  const updateRef = useRef<() => void>(() => {});
 
   useImperativeHandle(ref, () => ({
     renderToCanvas: (scale = 2) => {
@@ -70,14 +73,26 @@ export const InkPage = forwardRef<InkPageHandle, Props>(function InkPage(
     const update = () => {
       const rect = wrap.getBoundingClientRect();
       if (rect.width < 2) return;
+      // Never resize the canvases in the middle of a stroke: it clears the live layer.
+      if (activePointer.current !== null) {
+        pendingResize.current = true;
+        return;
+      }
+      rectRef.current = rect;
       const scale = rect.width / (engine.page.orientation === 'landscape' ? 1754 : 1240);
       const dpr = Math.min(window.devicePixelRatio || 1, 3);
       const live = liveRef.current!;
-      live.width = Math.round(rect.width * dpr);
-      live.height = Math.round(rect.height * dpr);
+      const width = Math.round(rect.width * dpr);
+      const height = Math.round(rect.height * dpr);
+      if (live.width !== width || live.height !== height) {
+        live.width = width;
+        live.height = height;
+      }
       engine.setTransform({ scale, offsetX: 0, offsetY: 0 });
       engine.repaint();
+      engine.redrawLive();
     };
+    updateRef.current = update;
     update();
     const ro = new ResizeObserver(update);
     ro.observe(wrap);
@@ -91,10 +106,7 @@ export const InkPage = forwardRef<InkPageHandle, Props>(function InkPage(
   useEffect(() => {
     const engine = engineRef.current;
     if (!engine) return;
-    engine.setPage(page, 'full');
-    if (engine.page.orientation !== page.orientation) {
-      // orientation changed → canvas aspect changed → resize observer re-runs via style
-    }
+    engine.setPage(page);
   }, [page]);
 
   useEffect(() => {
@@ -102,7 +114,7 @@ export const InkPage = forwardRef<InkPageHandle, Props>(function InkPage(
   }, [tool.tool, tool.color, tool.width, tool.eraserMode]);
 
   const pagePoint = (e: { clientX: number; clientY: number }) => {
-    const rect = liveRef.current!.getBoundingClientRect();
+    const rect = rectRef.current ?? liveRef.current!.getBoundingClientRect();
     const engine = engineRef.current!;
     const scale = rect.width / (engine.page.orientation === 'landscape' ? 1754 : 1240);
     return { x: (e.clientX - rect.left) / scale, y: (e.clientY - rect.top) / scale };
@@ -122,12 +134,29 @@ export const InkPage = forwardRef<InkPageHandle, Props>(function InkPage(
     const engine = engineRef.current;
     if (!engine) return;
     const t = toolRef.current.tool;
-    // Palm rejection: while a finger/pencil is drawing, ignore additional touches.
-    if (e.pointerType === 'touch' && palmRef.current && (e as any).width > 40) return;
+    const now = performance.now();
+    if (e.pointerType === 'pen') lastPenAt.current = now;
+    if (e.pointerType === 'touch' && palmRef.current) {
+      const contact = e.nativeEvent.width ?? 0;
+      // A wide contact is a palm. A touch right after the pen is also a palm.
+      if (contact > 40) return;
+      if (now - lastPenAt.current < 1500) return;
+    }
+    // The pen always wins: drop the finger stroke and start the pen stroke.
+    if (e.pointerType === 'pen' && activePointer.current !== null && kind.current === 'touch') {
+      engine.cancel();
+      try {
+        liveRef.current!.releasePointerCapture(activePointer.current);
+      } catch {
+        /* ignore */
+      }
+      activePointer.current = null;
+      drag.current = null;
+    }
     if (e.pointerType === 'touch' && activePointer.current !== null) return;
     if (t === 'text') {
-      passthrough.current = false;
       activePointer.current = null;
+      rectRef.current = liveRef.current!.getBoundingClientRect();
       const p = pagePoint(e);
       engine.pointerDown(p.x, p.y, e.pressure, e.pointerType === 'pen' ? 'pen' : 'touch');
       return;
@@ -136,6 +165,7 @@ export const InkPage = forwardRef<InkPageHandle, Props>(function InkPage(
     e.preventDefault();
     activePointer.current = e.pointerId;
     kind.current = e.pointerType === 'pen' ? 'pen' : e.pointerType === 'touch' ? 'touch' : 'mouse';
+    rectRef.current = liveRef.current!.getBoundingClientRect();
     try {
       liveRef.current!.setPointerCapture(e.pointerId);
     } catch {
@@ -173,12 +203,27 @@ export const InkPage = forwardRef<InkPageHandle, Props>(function InkPage(
     for (const s of samples(e)) engine.pointerMove(s.x, s.y, s.pressure, kind.current);
   };
 
-  const finish = (e: React.PointerEvent) => {
+  const finish = (e: React.PointerEvent, canceled = false) => {
     const engine = engineRef.current;
     if (!engine || activePointer.current !== e.pointerId) return;
+    const wasMove = drag.current?.kind === 'move';
     activePointer.current = null;
     drag.current = null;
-    engine.pointerUp();
+    try {
+      liveRef.current!.releasePointerCapture(e.pointerId);
+    } catch {
+      /* ignore */
+    }
+    if (canceled && !wasMove) {
+      engine.cancel();
+    } else {
+      engine.pointerUp();
+      if (wasMove) engine.commitSelection();
+    }
+    if (pendingResize.current) {
+      pendingResize.current = false;
+      updateRef.current();
+    }
   };
 
   const size = page.orientation === 'landscape' ? { w: 1754, h: 1240 } : { w: 1240, h: 1754 };
@@ -208,8 +253,9 @@ export const InkPage = forwardRef<InkPageHandle, Props>(function InkPage(
         }}
         onPointerDown={handleDown}
         onPointerMove={handleMove}
-        onPointerUp={finish}
-        onPointerCancel={finish}
+        onPointerUp={(e) => finish(e)}
+        onPointerCancel={(e) => finish(e, true)}
+        onLostPointerCapture={(e) => finish(e, true)}
         onContextMenu={(e) => e.preventDefault()}
       />
       {tool.tool === 'text' && (
@@ -218,6 +264,7 @@ export const InkPage = forwardRef<InkPageHandle, Props>(function InkPage(
           onPointerDown={(e) => {
             const engine = engineRef.current;
             if (!engine) return;
+            rectRef.current = liveRef.current!.getBoundingClientRect();
             const p = pagePoint(e);
             engine.pointerDown(p.x, p.y, e.pressure, 'touch');
           }}

@@ -12,9 +12,10 @@ interface ModalProps {
   variant?: 'sheet' | 'center';
   footer?: ReactNode;
   fullHeight?: boolean;
+  className?: string;
 }
 
-export function Modal({ open, onClose, title, titleNode, children, variant = 'sheet', footer, fullHeight }: ModalProps) {
+export function Modal({ open, onClose, title, titleNode, children, variant = 'sheet', footer, fullHeight, className }: ModalProps) {
   useEffect(() => {
     if (!open) return;
     const prev = document.body.style.overflow;
@@ -36,7 +37,7 @@ export function Modal({ open, onClose, title, titleNode, children, variant = 'sh
   return (
     <div className={styles.backdrop} data-modal-open="true" onClick={onClose}>
       <div
-        className={`${styles[variant]} ${fullHeight ? styles.full : ''}`}
+        className={`${styles[variant]} ${fullHeight ? styles.full : ''} ${className ?? ''}`}
         onClick={(e) => e.stopPropagation()}
         role="dialog"
         aria-modal="true"

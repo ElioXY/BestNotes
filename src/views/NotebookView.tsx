@@ -57,7 +57,10 @@ export function NotebookView({ notebookId }: { notebookId: string }) {
   const pages = useLibrary((s) => s.pages);
   const renameNotebook = useLibrary((s) => s.updateNotebook);
   const updatePage = useLibrary((s) => s.updatePage);
-  const { settings, setSettings, back, toast } = useUI();
+  const settings = useUI((s) => s.settings);
+  const setSettings = useUI((s) => s.setSettings);
+  const back = useUI((s) => s.back);
+  const toast = useUI((s) => s.toast);
   const [index, setIndex] = useState(() => {
     const nb = useLibrary.getState().notebooks[notebookId];
     const first = nb?.pageIds[0];

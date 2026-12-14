@@ -52,6 +52,7 @@ export class InkEngine {
   selectedStrokeIds: string[] = [];
   private eraserPoint: Point | null = null;
   private lassoPoints: Point[] = [];
+  private liveDrawn = 0;
 
   onCommit?: (patch: PagePatch) => void;
   onSelection?: (rect: Rect | null, ids: string[]) => void;
@@ -75,14 +76,29 @@ export class InkEngine {
   // Rendering
   // -------------------------------------------------------------------------
 
-  setPage(page: Page, patch: 'full' | 'objects' | 'none' = 'full') {
-    const paperChanged = page.paper !== this.page.paper || page.background !== this.page.background || page.orientation !== this.page.orientation;
-    const strokesChanged = page.strokes !== this.page.strokes;
+  setPage(page: Page, patch: 'full' | 'objects' | 'none' = 'objects') {
+    const prev = this.page;
+    const paperChanged = page.paper !== prev.paper || page.background !== prev.background || page.orientation !== prev.orientation;
+    const strokesChanged = page.strokes !== prev.strokes;
+    const objectsChanged = page.texts !== prev.texts || page.images !== prev.images || page.stickers !== prev.stickers;
+    // Our own commit already painted the stroke; the parent page carries the same ink.
+    const strokesEquivalent =
+      strokesChanged &&
+      page.strokes.length === prev.strokes.length &&
+      page.strokes[page.strokes.length - 1]?.id === prev.strokes[prev.strokes.length - 1]?.id;
     this.page = page;
+    if (patch === 'none') return;
     if (patch === 'full' || paperChanged) this.paperDirty = true;
-    if (patch !== 'none') this.repaint();
-    if (strokesChanged) this.rebuildTiles();
-    void patch;
+    if (strokesChanged && !strokesEquivalent) {
+      this.rebuildTiles();
+      if (paperChanged) this.repaint();
+      return;
+    }
+    if (paperChanged) {
+      this.repaint();
+      return;
+    }
+    if (objectsChanged) this.repaintInk();
   }
 
   setTool(tool: ToolState) {
@@ -175,10 +191,61 @@ export class InkEngine {
     return map;
   }
 
+  private tileSig(list: InkStroke[]) {
+    return list
+      .map((s) => {
+        const last = s.points[s.points.length - 1];
+        return `${s.id}:${s.points.length}:${last?.x ?? 0}:${last?.y ?? 0}`;
+      })
+      .join('|');
+  }
+
+  /** Add one fresh stroke to the tiles it touches, instead of rebuilding every tile. */
+  private addStrokeToTiles(stroke: InkStroke) {
+    const b = strokeBounds(stroke);
+    const x0 = Math.max(0, Math.floor(b.x / TILE));
+    const y0 = Math.max(0, Math.floor(b.y / TILE));
+    const x1 = Math.floor((b.x + b.w) / TILE);
+    const y1 = Math.floor((b.y + b.h) / TILE);
+    for (let tx = x0; tx <= x1; tx++) {
+      for (let ty = y0; ty <= y1; ty++) {
+        const key = this.tileKey(tx, ty);
+        let tile = this.tiles.get(key);
+        if (!tile) {
+          const canvas = document.createElement('canvas');
+          canvas.width = TILE;
+          canvas.height = TILE;
+          const tctx = canvas.getContext('2d')!;
+          tctx.translate(-tx * TILE, -ty * TILE);
+          for (const s of this.page.strokes) {
+            const sb = strokeBounds(s);
+            if (sb.x < (tx + 1) * TILE && sb.x + sb.w > tx * TILE && sb.y < (ty + 1) * TILE && sb.y + sb.h > ty * TILE) {
+              drawStroke(tctx, s, 1);
+            }
+          }
+          tile = { canvas, sig: '' };
+          this.tiles.set(key, tile);
+        } else {
+          const tctx = tile.canvas.getContext('2d')!;
+          tctx.save();
+          tctx.translate(-tx * TILE, -ty * TILE);
+          drawStroke(tctx, stroke, 1);
+          tctx.restore();
+        }
+        const list = this.page.strokes.filter((s) => {
+          const sb = strokeBounds(s);
+          return sb.x < (tx + 1) * TILE && sb.x + sb.w > tx * TILE && sb.y < (ty + 1) * TILE && sb.y + sb.h > ty * TILE;
+        });
+        tile.sig = this.tileSig(list);
+      }
+    }
+    this.repaintInk();
+  }
+
   private paintTiles(ctx: CanvasRenderingContext2D) {
     const grouped = this.groupStrokes();
     for (const [key, list] of grouped) {
-      const sig = list.map((s) => `${s.id}:${s.points.length}:${s.points[s.points.length - 1]?.x ?? 0}`).join('|');
+      const sig = this.tileSig(list);
       let tile = this.tiles.get(key);
       if (!tile || tile.sig !== sig) {
         const canvas = tile?.canvas ?? document.createElement('canvas');
@@ -283,11 +350,13 @@ export class InkEngine {
       this.lassoPoints = [{ x, y }];
       this.drawing = { tool, points: this.lassoPoints, pressures: [] };
       this.redrawLive();
+      this.liveDrawn = 0;
       return;
     }
     if (tool === 'image') return;
     this.drawing = { tool, points: [{ x, y, p }], pressures: [p] };
     this.redrawLive();
+    this.liveDrawn = 1;
   }
 
   pointerMove(x: number, y: number, pressure: number | undefined, kind: 'pen' | 'touch' | 'mouse') {
@@ -326,7 +395,7 @@ export class InkEngine {
     const p = pressure && pressure > 0 && pressure < 1 ? pressure : last?.p ?? 0.6;
     pts.push({ x, y, p });
     this.drawing.pressures.push(p);
-    this.redrawLive();
+    this.drawLiveTail();
   }
 
   pointerUp() {
@@ -376,10 +445,7 @@ export class InkEngine {
       ...(drawingTool === 'pen' ? { pressures } : {}),
     };
     this.page = { ...this.page, strokes: [...this.page.strokes, stroke] };
-    if (drawingTool === 'tape') {
-      // Tape sits below annotations: remove-then-add keeps ordering right for fresh ink.
-    }
-    this.rebuildTiles();
+    this.addStrokeToTiles(stroke);
     this.onCommit?.({ addStrokes: [stroke], strokes: this.page.strokes });
   }
 
@@ -434,7 +500,7 @@ export class InkEngine {
     const idSet = new Set(ids);
     this.page = { ...this.page, strokes: this.page.strokes.filter((s) => !idSet.has(s.id)) };
     this.selectedStrokeIds = this.selectedStrokeIds.filter((id) => !idSet.has(id));
-    this.rebuildTiles();
+    this.repaintInk();
     this.onCommit?.({ removeStrokeIds: ids, strokes: this.page.strokes });
   }
 
@@ -446,8 +512,13 @@ export class InkEngine {
     );
     this.page = { ...this.page, strokes };
     if (this.selectionRect) this.selectionRect = { ...this.selectionRect, x: this.selectionRect.x + dx, y: this.selectionRect.y + dy };
-    this.rebuildTiles();
-    this.onCommit?.({ strokes });
+    this.repaintInk();
+  }
+
+  /** Persist a selection drag once, when the finger or pen lifts. */
+  commitSelection() {
+    if (!this.selectedStrokeIds.length) return;
+    this.onCommit?.({ strokes: this.page.strokes });
   }
 
   deleteSelection() {
@@ -528,6 +599,36 @@ export class InkEngine {
       ctx.stroke();
       ctx.restore();
     }
+    this.liveDrawn = this.drawing ? this.drawing.points.length : 0;
+  }
+
+  /** Draw only the new tail of the live stroke. Keeps long strokes smooth. */
+  private drawLiveTail() {
+    const d = this.drawing;
+    if (!d || d.tool === 'lasso' || d.tool === 'select') return;
+    const ctx = this.liveCtx;
+    const dpr = Math.min(window.devicePixelRatio || 1, 3);
+    const { scale } = this.transform;
+    ctx.setTransform(dpr * scale, 0, 0, dpr * scale, 0, 0);
+    const isMarker = d.tool === 'highlighter' || d.tool === 'tape';
+    ctx.save();
+    ctx.globalAlpha = isMarker ? (d.tool === 'tape' ? 0.96 : 0.42) : 1;
+    ctx.strokeStyle = this.tool.color;
+    ctx.fillStyle = this.tool.color;
+    ctx.lineCap = isMarker ? 'butt' : 'round';
+    ctx.lineJoin = 'round';
+    for (let i = Math.max(1, this.liveDrawn); i < d.points.length; i++) {
+      const prev = d.points[i - 1];
+      const p = d.points[i];
+      const pressure = d.tool === 'pen' ? (d.pressures[i] ?? 0.6) : 1;
+      ctx.lineWidth = this.tool.width * (d.tool === 'pen' ? 0.4 + 0.6 * Math.min(1, Math.max(0.15, pressure)) : 1);
+      ctx.beginPath();
+      ctx.moveTo(prev.x, prev.y);
+      ctx.lineTo(p.x, p.y);
+      ctx.stroke();
+    }
+    ctx.restore();
+    this.liveDrawn = d.points.length;
   }
 
   /** Render the page to an offscreen canvas (export, share, thumbnails). */

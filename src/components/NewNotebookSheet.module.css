@@ -1,3 +1,10 @@
+.dialog {
+  width: min(94vw, 440px);
+  max-height: 88dvh;
+  padding-bottom: 0;
+  border-radius: 22px;
+}
+
 .preview {
   display: flex;
   gap: 18px;
@@ -109,7 +116,7 @@
 .actions {
   display: flex;
   gap: 10px;
-  margin-top: 90px;
+  margin-top: 18px;
   padding-top: 14px;
 }
 

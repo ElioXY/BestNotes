@@ -101,21 +101,49 @@ export const createPage = (init: Partial<Page> = {}): Page => {
 const pickName = (n: number) => (n === 1 ? 'Cuaderno nuevo' : `Cuaderno nuevo ${n}`);
 
 export const useLibrary = create<LibraryState>((set, get) => {
-  const save = () => {
+  let saveTimer: ReturnType<typeof setTimeout> | null = null;
+  let ready = false;
+  const write = () => {
+    if (!ready) return;
     const { notebooks, pages, folders, pdfs, deleted } = get();
     void idbSet(LIBRARY_KEY, { notebooks, pages, folders, pdfs, deleted });
   };
+  // Writing the whole library on every stroke makes the pen stutter. Batch it.
+  const save = () => {
+    if (saveTimer) clearTimeout(saveTimer);
+    saveTimer = setTimeout(() => {
+      saveTimer = null;
+      write();
+    }, 400);
+  };
+  const flush = () => {
+    if (saveTimer) {
+      clearTimeout(saveTimer);
+      saveTimer = null;
+    }
+    write();
+  };
+  if (typeof window !== 'undefined') {
+    window.addEventListener('pagehide', flush);
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'hidden') flush();
+    });
+  }
 
   return {
     ...emptyLibrary(),
 
     hydrate: async () => {
-      const saved = await idbGet<Library>(LIBRARY_KEY);
-      if (saved) set({ ...saved, deleted: saved.deleted ?? {} });
+      try {
+        const saved = await idbGet<Library>(LIBRARY_KEY);
+        if (saved) set({ ...saved, deleted: saved.deleted ?? {} });
+      } finally {
+        ready = true;
+      }
     },
 
     persist: async () => {
-      save();
+      flush();
     },
 
     createNotebook: (init) => {
