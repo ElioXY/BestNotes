@@ -1,7 +1,7 @@
 # BestNotes sync server — self-hosted cloud sync (Rust + SQLite).
-FROM rust:1.82-bookworm AS build
+FROM rust:1-bookworm AS build
 WORKDIR /app
-COPY Cargo.toml ./
+COPY Cargo.toml Cargo.lock ./
 RUN mkdir -p src && echo 'fn main() {}' > src/main.rs && cargo build --release
 COPY src ./src
 RUN touch src/main.rs && cargo build --release

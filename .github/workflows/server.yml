@@ -41,6 +41,9 @@ jobs:
       - name: Test
         run: cargo test --release
 
+      - name: Docker build
+        run: docker build -t bestnotes-server:ci .
+
       - name: Sync E2E over HTTP
         run: |
           rm -f /tmp/bestnotes-e2e.db*
