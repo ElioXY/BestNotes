@@ -1,0 +1,13 @@
+{
+  "project": "BestNotes",
+  "platform": "ios",
+  "github": {
+    "owner": "ElioXY",
+    "repo": "BestNotes"
+  },
+  "ios": {
+    "path": "ios/App",
+    "scheme": "App",
+    "signing": false
+  }
+}

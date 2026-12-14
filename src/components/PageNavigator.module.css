@@ -1,0 +1,44 @@
+.pill {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  top: 60px;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  height: 34px;
+  padding: 0 4px;
+  border-radius: 17px;
+  background: color-mix(in srgb, var(--bg-elevated) 86%, transparent);
+  backdrop-filter: var(--blur);
+  -webkit-backdrop-filter: var(--blur);
+  box-shadow: var(--shadow-card), 0 4px 14px rgba(0, 0, 0, 0.10);
+  z-index: 45;
+  animation: fade-in 200ms;
+}
+
+.arrow {
+  width: 30px;
+  height: 28px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--label);
+  border-radius: 14px;
+}
+.arrow:disabled {
+  opacity: 0.25;
+}
+
+.counter {
+  font-size: 13px;
+  font-weight: 600;
+  padding: 0 4px;
+  letter-spacing: -0.1px;
+  white-space: nowrap;
+}
+
+.total {
+  color: var(--label-secondary);
+  font-weight: 500;
+}

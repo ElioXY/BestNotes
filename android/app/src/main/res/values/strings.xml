@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">BestNotes</string>
+    <string name="title_activity_main">BestNotes</string>
+    <string name="package_name">app.bestnotes.mobile</string>
+    <string name="custom_url_scheme">app.bestnotes.mobile</string>
+</resources>

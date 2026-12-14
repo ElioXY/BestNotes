@@ -1,0 +1,137 @@
+.preview {
+  display: flex;
+  gap: 18px;
+  padding: 6px 0 14px;
+  align-items: stretch;
+}
+
+.previewCover {
+  width: 104px;
+  aspect-ratio: 0.74;
+  flex: none;
+}
+.previewCover > div {
+  width: 100%;
+  height: 100%;
+}
+
+.previewRight {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+.titleInput {
+  border: none;
+  outline: none;
+  background: var(--fill);
+  border-radius: 10px;
+  height: 42px;
+  padding: 0 12px;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.row {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 6px 0;
+}
+
+.label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--label-secondary);
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.chip {
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 8px;
+  background: var(--fill);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.chipActive {
+  background: var(--label);
+  color: var(--bg-elevated);
+}
+
+.swatches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.swatch {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 0.5px rgba(0, 0, 0, 0.1);
+  transition: transform 120ms;
+}
+.swatchActive {
+  box-shadow: 0 0 0 2px var(--bg-elevated), 0 0 0 4px var(--label);
+  transform: scale(0.92);
+}
+
+.swatchCustom {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  border: 1.5px dashed var(--separator);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--label-secondary);
+}
+
+.colorInput {
+  width: 34px;
+  height: 30px;
+  border: none;
+  background: none;
+}
+
+.actions {
+  display: flex;
+  gap: 10px;
+  margin-top: 90px;
+  padding-top: 14px;
+}
+
+.primary,
+.secondary {
+  height: 46px;
+  border-radius: 12px;
+  font-size: 15px;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+
+.primary {
+  flex: 1;
+  background: var(--label);
+  color: var(--bg-elevated);
+}
+
+.secondary {
+  padding: 0 16px;
+  background: var(--fill);
+}

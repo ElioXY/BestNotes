@@ -1,0 +1,97 @@
+name: iOS Build
+
+# Builds an unsigned .ipa on a GitHub-hosted macOS runner, so the app can be
+# built without a Mac. The .ipa is signed later with the user's Apple ID
+# (Sideloadly, AltStore or `builder ios distribute`).
+
+on:
+  workflow_dispatch:
+    inputs:
+      configuration:
+        description: Build configuration
+        type: choice
+        options: [Release, Debug]
+        default: Release
+      signing:
+        description: Code signing
+        type: choice
+        options: [unsigned, signed]
+        default: unsigned
+  push:
+    branches: [main]
+    paths:
+      - 'src/**'
+      - 'index.html'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'vite.config.ts'
+      - 'capacitor.config.ts'
+      - 'ios/**'
+      - '.github/workflows/ios-build.yml'
+
+jobs:
+  build:
+    name: Build ipa
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install JS dependencies
+        run: npm ci --no-audit --no-fund
+
+      - name: Build web bundle
+        run: npm run build
+
+      - name: Sync Capacitor iOS project
+        run: npx cap sync ios
+
+      - name: Install CocoaPods
+        run: |
+          cd ios/App
+          pod install
+
+      - name: Build app
+        env:
+          CONFIGURATION: ${{ github.event.inputs.configuration || 'Release' }}
+        run: |
+          set -euo pipefail
+          xcodebuild \
+            -workspace ios/App/App.xcworkspace \
+            -scheme App \
+            -configuration "$CONFIGURATION" \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath ios/build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            build
+
+      - name: Package ipa
+        env:
+          CONFIGURATION: ${{ github.event.inputs.configuration || 'Release' }}
+        run: |
+          set -euo pipefail
+          APP_PATH="ios/build/Build/Products/${CONFIGURATION}-iphoneos/App.app"
+          test -d "$APP_PATH"
+          mkdir -p Payload
+          cp -R "$APP_PATH" Payload/
+          /usr/bin/zip -qry BestNotes.ipa Payload
+          ls -lh BestNotes.ipa
+          /usr/bin/unzip -l BestNotes.ipa | head -20
+
+      - name: Upload ipa
+        uses: actions/upload-artifact@v4
+        with:
+          name: ipa
+          path: BestNotes.ipa
+          if-no-files-found: error
+          retention-days: 30

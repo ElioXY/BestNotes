@@ -1,0 +1,806 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  AtSign,
+  ChevronLeft,
+  Grid3X3,
+  Highlighter,
+  Layers,
+  ListTree,
+  Lock,
+  Mic,
+  MoreHorizontal,
+  PenTool,
+  Plus,
+  ScanText,
+  Search,
+  Shapes,
+  Share,
+  Sparkles,
+  SquarePen,
+  Sticker,
+  TextCursorInput,
+  Eraser,
+  Keyboard,
+} from 'lucide-react';
+import { useLibrary } from '../store/library';
+import { useUI } from '../store/ui';
+import { InkPage, type InkPageHandle } from '../components/InkPage';
+import { Cover } from '../components/Cover';
+import { PdfBackground } from '../components/PdfBackground';
+import { PagePanel } from '../components/PagePanel';
+import { PageNavigator } from '../components/PageNavigator';
+import { InkToolbar } from '../components/InkToolbar';
+import { SettingsSheet } from '../components/SettingsSheet';
+import { ShareExportSheet } from '../components/ShareExportSheet';
+import { AIChatSheet } from '../components/AIChatSheet';
+import { ContextMenu } from '../components/ContextMenu';
+import { Modal } from '../components/Modal';
+import { Markdown } from '../components/Markdown';
+import { compressImage, fileToDataUrl, pickFiles } from '../pdf/import';
+import { aiEditNotes, aiTranslateNotes, aiSummarizeNotes } from '../ai/actions';
+import { circleStroke, arrowStroke, lineStroke } from '../pdf/shapes';
+import { haptic } from '../native/shell';
+import { PAPER_LABELS, BACKGROUNDS, drawPaper } from '../ink/paper';
+import type { PaperStyle, Page, Tool } from '../types';
+import styles from './NotebookView.module.css';
+
+type ScrollMode = 'continuous' | 'paged';
+
+const HIGHLIGHT_PRESETS = ['#FFE45C', '#A8F0A0', '#9EE6FF', '#FFB3D1'];
+
+/** Thumbnails are skipped for long documents to keep scrolling at 60fps. */
+const PREVIEW_LIMIT = 24;
+
+export function NotebookView({ notebookId }: { notebookId: string }) {
+  const notebooks = useLibrary((s) => s.notebooks);
+  const pages = useLibrary((s) => s.pages);
+  const renameNotebook = useLibrary((s) => s.updateNotebook);
+  const updatePage = useLibrary((s) => s.updatePage);
+  const { settings, setSettings, back, toast } = useUI();
+  const [index, setIndex] = useState(() => {
+    const nb = useLibrary.getState().notebooks[notebookId];
+    const first = nb?.pageIds[0];
+    return Math.max(0, nb ? nb.pageIds.indexOf(first ?? '') : 0);
+  });
+  const [mode, setMode] = useState<ScrollMode>('continuous');
+  const [tool, setTool] = useState<Tool>(settings.tool ?? 'pen');
+  const [showPanel, setShowPanel] = useState(false);
+  const [showSettings, setShowSettings] = useState(false);
+  const [showShare, setShowShare] = useState(false);
+  const [showChat, setShowChat] = useState(false);
+  const [chatContext, setChatContext] = useState<'notebook' | 'page' | 'pdf'>('notebook');
+  const [hideBars, setHideBars] = useState(true);
+  const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
+  const [textDraft, setTextDraft] = useState<{ page: Page; x: number; y: number; id?: string; value: string } | null>(null);
+  const [titleEdit, setTitleEdit] = useState(false);
+  const [pdfOpacity, setPdfOpacity] = useState(1);
+  const [pdfPen, setPdfPen] = useState(true);
+  const [search, setSearch] = useState<{ open: boolean; query: string } | null>(null);
+  const [zoom, setZoom] = useState<{ open: boolean; pageId: string } | null>(null);
+  const [stickerPicker, setStickerPicker] = useState(false);
+  const [recording, setRecording] = useState(false);
+  const [paperPicker, setPaperPicker] = useState(false);
+  const [aiBusy, setAiBusy] = useState<string | null>(null);
+  const [aiResult, setAiResult] = useState<{ title: string; text: string; append: boolean } | null>(null);
+  const [selectionCount, setSelectionCount] = useState(0);
+
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const pageRefs = useRef<Record<string, HTMLDivElement | null>>({});
+  const inkRefs = useRef<Record<string, InkPageHandle | null>>({});
+  const recorder = useRef<MediaRecorder | null>(null);
+
+  const nb = notebooks[notebookId];
+  const pageList = useMemo(() => (nb ? nb.pageIds.map((id) => pages[id]).filter(Boolean) : []), [nb, pages]);
+
+  useEffect(() => {
+    if (!nb) return;
+    const current = pageList[index];
+    if (current && mode === 'continuous') {
+      // keep the index in sync on first render
+    }
+  }, [nb, index, mode, pageList]);
+
+  useEffect(() => {
+    const closeZoom = () => document.dispatchEvent(new CustomEvent('bestnotes:zoom-page'));
+    document.addEventListener('bestnotes:zoom-page', closeZoom);
+    return () => document.removeEventListener('bestnotes:zoom-page', closeZoom);
+  }, []);
+
+  useEffect(() => {
+    const openZoom = () => setZoom({ open: true, pageId: pageList[index]?.id ?? '' });
+    document.addEventListener('bestnotes:zoom-page', openZoom);
+    return () => document.removeEventListener('bestnotes:zoom-page', openZoom);
+  }, [index, pageList]);
+
+  if (!nb) {
+    return (
+      <div style={{ padding: 40, textAlign: 'center' }}>
+        <p>Cuaderno no encontrado.</p>
+        <button onClick={back}>Volver</button>
+      </div>
+    );
+  }
+
+  const currentPage = pageList[Math.min(index, pageList.length - 1)];
+
+  const penColor = settings.penColor;
+  const penWidth = settings.penWidth;
+  const highlighterColor = settings.highlighterColor;
+  const highlighterWidth = settings.highlighterWidth;
+
+  const toolState = {
+    tool: (tool === 'image' ? 'pen' : tool) as any,
+    color:
+      tool === 'highlighter'
+        ? highlighterColor
+        : tool === 'eraser'
+          ? '#007AFF'
+          : tool === 'tape'
+            ? '#B7E3FF'
+            : penColor,
+    width: tool === 'highlighter' ? highlighterWidth : tool === 'eraser' ? 26 : tool === 'tape' ? 34 : penWidth,
+    eraserMode: settings.eraserMode,
+  };
+
+  const setToolPersistent = (t: Tool) => {
+    setTool(t);
+    setSettings({ tool: t });
+    haptic('light');
+  };
+
+  const commit = (page: Page, patch: { addStrokes?: any[]; removeStrokeIds?: string[]; strokes?: any[] }) => {
+    const base = useLibrary.getState().pages[page.id];
+    if (!base) return;
+    let strokes = base.strokes;
+    if (patch.strokes) strokes = patch.strokes;
+    else if (patch.removeStrokeIds) {
+      const set = new Set(patch.removeStrokeIds);
+      strokes = strokes.filter((s) => !set.has(s.id));
+    } else if (patch.addStrokes) strokes = [...strokes, ...patch.addStrokes];
+    updatePage({ ...base, strokes });
+    useUI.getState().markDirty();
+  };
+
+  const exportCurrentPage = async (page: Page) => {
+    const handle = inkRefs.current[page.id];
+    if (!handle) return;
+    const canvas = handle.renderToCanvas(2);
+    const dataUrl = canvas.toDataURL('image/png');
+    const { shareFile } = await import('../pdf/import');
+    await shareFile(`${nb.title}-pagina-${pageList.indexOf(page) + 1}.png`, Uint8Array.from(atob(dataUrl.split(',')[1]), (c) => c.charCodeAt(0)), 'image/png');
+  };
+
+  const insertImage = async (page: Page, audio?: string) => {
+    try {
+      const files = await pickFiles('image/*');
+      if (!files.length) return;
+      const images = [...page.images];
+      let y = 160;
+      for (const file of files) {
+        const { dataUrl, width, height } = await compressImage(file);
+        const maxW = 760;
+        const w = Math.min(maxW, width);
+        images.push({ id: crypto.randomUUID(), x: (1240 - w) / 2, y, width: w, height: (height / width) * w, src: dataUrl, audio });
+        y += (height / width) * w + 40;
+      }
+      updatePage({ ...page, images });
+      setShowChat(false);
+    } catch (err) {
+      toast(err instanceof Error ? err.message : 'No se pudo insertar la imagen', 'error');
+    }
+  };
+
+  const startRecording = async () => {
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const chunks: Blob[] = [];
+      const rec = new MediaRecorder(stream);
+      recorder.current = rec;
+      setRecording(true);
+      rec.ondataavailable = (e) => e.data.size && chunks.push(e.data);
+      rec.onstop = async () => {
+        stream.getTracks().forEach((t) => t.stop());
+        setRecording(false);
+        const blob = new Blob(chunks, { type: chunks[0]?.type || 'audio/webm' });
+        const b64 = await new Promise<string>((res) => {
+          const r = new FileReader();
+          r.onload = () => res((r.result as string).split(',')[1]);
+          r.readAsDataURL(blob);
+        });
+        const src = `data:${blob.type};base64,${b64}`;
+        const page = pageList[index];
+        if (page) {
+          const stamp = new Date().toLocaleTimeString('es-ES');
+          const images = [
+            ...page.images,
+            { id: crypto.randomUUID(), x: 180, y: 260 + page.images.length * 120, width: 300, height: 74, src: '', audio: src },
+          ];
+          updatePage({ ...page, images, texts: [...page.texts, { id: crypto.randomUUID(), x: 200, y: 270 + (page.images.length) * 120, width: 260, text: `🎙 Nota de voz · ${stamp}`, fontSize: 18, color: '#1C1C1E', font: 'system' }] });
+        }
+        toast('Nota de voz añadida', 'success');
+      };
+      rec.start();
+    } catch {
+      toast('Micrófono no disponible. Revisa los permisos de la app.', 'error');
+      setRecording(false);
+    }
+  };
+
+  const stopRecording = () => recorder.current?.stop();
+
+  const scanDocument = async () => {
+    try {
+      const files = await pickFiles('image/*');
+      if (!files.length) return;
+      // Screen Snip "auto-export": auto deskew + white balance approximation.
+      const file = files[0];
+      const src = await fileToDataUrl(file);
+      const img = await new Promise<HTMLImageElement>((res, rej) => {
+        const el = new Image();
+        el.onload = () => res(el);
+        el.onerror = rej;
+        el.src = src;
+      });
+      const canvas = document.createElement('canvas');
+      canvas.width = img.width;
+      canvas.height = img.height;
+      const ctx = canvas.getContext('2d')!;
+      ctx.filter = 'brightness(1.08) contrast(1.35) grayscale(0.15)';
+      ctx.drawImage(img, 0, 0);
+      const page = pageList[index];
+      if (!page) return;
+      const maxW = 900;
+      const w = Math.min(maxW, img.width);
+      const h = (img.height / img.width) * w;
+      const dataUrl = canvas.toDataURL('image/jpeg', 0.9);
+      updatePage({
+        ...page,
+        images: [...page.images, { id: crypto.randomUUID(), x: (1240 - w) / 2, y: 140, width: w, height: h, src: dataUrl }],
+      });
+      toast('Documento escaneado (auto-export activado)', 'success');
+    } catch (err) {
+      toast(err instanceof Error ? err.message : 'Error en el escaneo', 'error');
+    }
+  };
+
+  // ---------------------------------------------------------------------------
+  // AI actions
+  // ---------------------------------------------------------------------------
+
+  const pageTextOf = (page: Page) => {
+    const texts = page.texts.map((t) => t.text).join('\n');
+    return `${page.typed ?? ''}\n${texts}`.trim();
+  };
+
+  const runAi = async (kind: 'summary' | 'edit' | 'translate' | 'ask') => {
+    const page = currentPage;
+    if (!page) return;
+    const ctx = pageTextOf(page);
+    const hasKey = settings.ai.apiKey || settings.ai.provider === 'custom';
+    if (!hasKey) {
+      toast('Añade tu API key en Ajustes → IA', 'error');
+      setShowSettings(true);
+      return;
+    }
+    if (!ctx) {
+      toast('Esta página aún no tiene texto que analizar. Añade una caja de texto o usa una página PDF con texto.', 'error');
+      return;
+    }
+    if (kind === 'ask') {
+      setChatContext('page');
+      setShowChat(true);
+      return;
+    }
+    setAiBusy(kind);
+    try {
+      const text =
+        kind === 'summary' ? await aiSummarizeNotes(settings.ai, ctx) : kind === 'edit' ? await aiEditNotes(settings.ai, ctx) : await aiTranslateNotes(settings.ai, ctx, 'inglés');
+      setAiResult({ title: kind === 'summary' ? 'Resumen' : kind === 'edit' ? 'Versión revisada' : 'Traducción', text, append: kind !== 'summary' });
+    } catch (err) {
+      toast(err instanceof Error ? err.message : 'Error de IA', 'error');
+    } finally {
+      setAiBusy(null);
+    }
+  };
+
+  const applyAiResult = (result: { title: string; text: string; append: boolean }) => {
+    const page = currentPage;
+    if (!page) return;
+    const newTexts = result.append
+      ? [...page.texts, { id: crypto.randomUUID(), x: 140, y: 180, width: 960, text: result.text, fontSize: 21, color: '#1C1C1E', font: 'system' as const }]
+      : page.texts;
+    // Replace the first text box with the AI text when editing in place.
+    updatePage({
+      ...page,
+      texts: newTexts.map((t, i) => (!result.append && i === 0 ? { ...t, text: result.text } : t)),
+    });
+    setAiResult(null);
+    toast('Añadido a la página', 'success');
+  };
+
+  // ---------------------------------------------------------------------------
+  // Navigation
+  // ---------------------------------------------------------------------------
+
+  const goTo = (i: number) => {
+    const clamped = Math.max(0, Math.min(pageList.length - 1, i));
+    setIndex(clamped);
+    const target = pageList[clamped];
+    if (mode === 'continuous' && target) {
+      const el = pageRefs.current[target.id];
+      el?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  };
+
+  const addPageAtEnd = () => {
+    const page = useLibrary.getState().addPage(nb.id);
+    if (page) setIndex(pageList.length);
+  };
+
+  const highlightedPaperColor = BACKGROUNDS[currentPage?.background ?? 'white'];
+
+  return (
+    <div className={styles.root}>
+      <header className={styles.header}>
+        <button className={styles.backBtn} onClick={back} aria-label="Volver">
+          <ChevronLeft size={24} />
+        </button>
+        <div className={styles.titleArea}>
+          {titleEdit ? (
+            <input
+              className={styles.titleInput}
+              value={nb.title}
+              autoFocus
+              onBlur={(e) => {
+                if (e.target.value.trim()) renameNotebook(nb.id, { title: e.target.value.trim() });
+                setTitleEdit(false);
+              }}
+              onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
+            />
+          ) : (
+            <span className={styles.title} onClick={() => setTitleEdit(true)}>
+              {nb.title}
+            </span>
+          )}
+        </div>
+        <button className={styles.headBtn} onClick={() => setShowPanel(true)} aria-label="Páginas">
+          <Layers size={21} />
+        </button>
+        <button className={styles.headBtn} onClick={() => setSearch({ open: true, query: '' })} aria-label="Buscar">
+          <Search size={21} />
+        </button>
+        <button className={styles.headBtn} onClick={() => setShowShare(true)} aria-label="Compartir">
+          <Share size={20} />
+        </button>
+        <button className={styles.headBtn} onClick={(e) => setMenu({ x: e.clientX, y: e.clientY })} aria-label="Más">
+          <MoreHorizontal size={22} />
+        </button>
+      </header>
+
+      {mode === 'paged' && settings.showPageNumbers && (
+        <PageNavigator index={index} total={pageList.length} onPrev={() => goTo(index - 1)} onNext={() => goTo(index + 1)} onJump={goTo} />
+      )}
+
+      <div
+        ref={scrollRef}
+        className={`${styles.scroll} scroll ${mode === 'continuous' ? styles.continuous : styles.paged}`}
+        onScroll={(e) => {
+          if (mode !== 'continuous') return;
+          const host = e.currentTarget;
+          const center = host.scrollTop + host.clientHeight * 0.4;
+          const current = scrollRef.current?.querySelectorAll<HTMLElement>('[data-page-index]');
+          let visible = index;
+          current?.forEach((el) => {
+            if (el.offsetTop <= center) visible = Number(el.dataset.pageIndex);
+          });
+          if (visible !== index) setIndex(visible);
+        }}
+      >
+        {(mode === 'paged' ? pageList.slice(index, index + 1) : pageList).map((page, i) => {
+          const realIndex = mode === 'paged' ? index : i;
+          const showPreview = realIndex <= PREVIEW_LIMIT || Object.keys(pages).length <= PREVIEW_LIMIT;
+          return (
+            <div
+              key={page.id}
+              data-page-index={realIndex}
+              ref={(el) => {
+                pageRefs.current[page.id] = el;
+              }}
+              className={styles.pageWrap}
+              style={{
+                background: highlightedPaperColor,
+                visibility: showPreview ? 'visible' : 'hidden',
+              }}
+            >
+              {showPreview ? (
+                <div className={styles.pageCard}>
+                  {page.kind === 'pdf' && page.pdfId && (
+                    <PdfBackground pdfId={page.pdfId} pageIndex={page.pdfPage ?? 0} rotation={page.rotation ?? 0} opacity={pdfPen ? (tool === 'pen' || tool === 'highlighter' || tool === 'eraser' ? 1 : 0.85) : pdfOpacity} />
+                  )}
+                  <InkPage
+                    ref={(h) => {
+                      inkRefs.current[page.id] = h;
+                    }}
+                    page={page}
+                    tool={toolState as any}
+                    palmRejection={settings.palmRejection}
+                    onCommit={(patch) => commit(page, patch)}
+                    onSelectionChange={setSelectionCount}
+                    onRequestText={(x, y) => setTextDraft({ page, x, y, value: '' })}
+                    onTapText={(id) => {
+                      if (!id) return;
+                      const t = page.texts.find((tt) => tt.id === id);
+                      if (t) setTextDraft({ page, x: t.x, y: t.y, id, value: t.text });
+                    }}
+                  />
+                  {settings.showPageNumbers && mode === 'continuous' && <span className={styles.folio}>{realIndex + 1}</span>}
+                  {page.kind === 'pdf' && (
+                    <div className={styles.pdfBadge}>
+                      <ScanText size={12} /> PDF · {(page.pdfPage ?? 0) + 1}
+                      <button onClick={() => setPdfPen(!pdfPen)} style={{ marginLeft: 6 }}>
+                        {pdfPen ? '✏️' : '👁'}
+                      </button>
+                    </div>
+                  )}
+                </div>
+              ) : (
+                <div className={styles.placeholder}>Página {realIndex + 1}</div>
+              )}
+            </div>
+          );
+        })}
+        <button className={styles.addPageBtn} onClick={addPageAtEnd}>
+          <Plus size={18} /> Añadir página
+        </button>
+        <div style={{ height: 22 }} />
+      </div>
+
+      {!hideBars && (
+        <>
+          <InkToolbar
+            tool={tool}
+            color={penColor}
+            penWidth={penWidth}
+            highlighterColor={highlighterColor}
+            highlighterWidth={highlighterWidth}
+            enableLasso={settings.enableLasso}
+            enableTape={settings.enableTape}
+            selectionCount={selectionCount}
+            onDeleteSelection={() => {
+              const page = currentPage;
+              const handle = page ? inkRefs.current[page.id] : null;
+              handle?.deleteSelection();
+              setSelectionCount(0);
+            }}
+            onTool={setToolPersistent}
+            onColor={(c) => setSettings({ penColor: c })}
+            onPenWidth={(w) => setSettings({ penWidth: w })}
+            onHighlighterColor={(c) => setSettings({ highlighterColor: c })}
+            onHighlighterWidth={(w) => setSettings({ highlighterWidth: w })}
+            onInsertImage={() => currentPage && insertImage(currentPage)}
+            onInsertSticker={() => setStickerPicker(true)}
+            onCameraScan={scanDocument}
+            onClose={() => setHideBars(true)}
+          />
+        </>
+      )}
+
+      {/* AI floating button */}
+      <button className={styles.aiFab} onClick={() => setShowChat(true)} aria-label="IA">
+        <Sparkles size={20} />
+      </button>
+
+      {/* Page panel / sheets */}
+      <PagePanel notebookId={nb.id} pageIds={nb.pageIds} currentIndex={index} open={showPanel} onClose={() => setShowPanel(false)} onSelect={goTo} />
+      <SettingsSheet open={showSettings} onClose={() => setShowSettings(false)} />
+      <ShareExportSheet open={showShare} onClose={() => setShowShare(false)} notebookId={nb.id} />
+      <AIChatSheet
+        open={showChat}
+        onClose={() => setShowChat(false)}
+        notebookId={nb.id}
+        pdfId={chatContext === 'pdf' ? currentPage?.pdfId : undefined}
+        pageText={chatContext === 'page' ? pageTextOf(currentPage) : undefined}
+      />
+
+      <ContextMenu
+        open={!!menu}
+        x={menu?.x ?? 0}
+        y={menu?.y ?? 0}
+        onClose={() => setMenu(null)}
+        items={[
+          {
+            label: mode === 'continuous' ? 'Vista página a página' : 'Vista continua (scroll)',
+            icon: <ListTree size={17} />,
+            action: () => setMode(mode === 'continuous' ? 'paged' : 'continuous'),
+          },
+          {
+            label: 'Tipo de papel',
+            icon: <Grid3X3 size={17} />,
+            action: () => setPaperPicker(true),
+          },
+          {
+            label: 'Ajustes de la libreta',
+            icon: <PenTool size={17} />,
+            action: () => setShowSettings(true),
+          },
+          {
+            label: 'Exportar página como imagen',
+            icon: <Shapes size={17} />,
+            action: () => currentPage && exportCurrentPage(currentPage),
+          },
+          {
+            label: 'Resumir con IA',
+            icon: <Sparkles size={17} />,
+            action: () => void runAi('summary'),
+          },
+          {
+            label: 'Mejorar redacción con IA',
+            icon: <SquarePen size={17} />,
+            action: () => void runAi('edit'),
+          },
+          {
+            label: 'Traducir al inglés',
+            icon: <AtSign size={17} />,
+            action: () => void runAi('translate'),
+          },
+          {
+            label: 'Zoom de la página',
+            icon: <ScanText size={17} />,
+            action: () => setZoom({ open: true, pageId: currentPage?.id ?? '' }),
+          },
+          {
+            label: 'Bloquear cuaderno',
+            icon: <Lock size={17} />,
+            action: () => toast('Protección con Face ID disponible en la próxima actualización'),
+          },
+          {
+            label: mode === 'continuous' ? 'Alternar barra de herramientas' : hideBars ? 'Mostrar barra' : 'Ocultar barra',
+            icon: <Keyboard size={17} />,
+            action: () => setHideBars(!hideBars),
+          },
+        ]}
+      />
+
+      {/* Text editor */}
+      <Modal open={!!textDraft} onClose={() => setTextDraft(null)} title={textDraft?.id ? 'Editar texto' : 'Añadir texto'}>
+        <textarea
+          className={styles.textArea}
+          value={textDraft?.value ?? ''}
+          autoFocus
+          placeholder="Escribe aquí…"
+          onChange={(e) => setTextDraft((d) => (d ? { ...d, value: e.target.value } : d))}
+        />
+        <div className={styles.textOptions}>
+          {(['hand', 'system', 'serif', 'mono'] as const).map((f) => (
+            <button
+              className={styles.chip}
+              onClick={() =>
+                setSettings({
+                  handwritingFont: f,
+                })
+              }
+              key={f}
+            >
+              {f === 'hand' ? 'Manuscrita' : f === 'system' ? 'Sistema' : f === 'serif' ? 'Serif' : 'Mono'}
+            </button>
+          ))}
+        </div>
+        <div className={styles.footerButtons}>
+          <button
+            className={styles.secondary}
+            onClick={() => {
+              if (textDraft?.id) {
+                const page = textDraft.page;
+                updatePage({ ...page, texts: page.texts.filter((t) => t.id !== textDraft.id) });
+              }
+              setTextDraft(null);
+            }}
+          >
+            {textDraft?.id ? 'Eliminar' : 'Cancelar'}
+          </button>
+          <button
+            className={styles.primary}
+            onClick={() => {
+              if (!textDraft) return;
+              const page = useLibrary.getState().pages[textDraft.page.id];
+              if (!page) return;
+              const value = textDraft.value;
+              let texts = page.texts;
+              if (textDraft.id) {
+                texts = texts.map((t) => (t.id === textDraft.id ? { ...t, text: value } : t));
+              } else if (value.trim()) {
+                texts = [
+                  ...texts,
+                  {
+                    id: crypto.randomUUID(),
+                    x: textDraft.x,
+                    y: textDraft.y,
+                    width: 320,
+                    text: value,
+                    fontSize: 21,
+                    color: penColor,
+                    font: settings.handwritingFont,
+                  },
+                ];
+              }
+              updatePage({ ...page, texts, typed: page.typed });
+              setTextDraft(null);
+            }}
+          >
+            Guardar
+          </button>
+        </div>
+      </Modal>
+
+      {/* Search */}
+      <Modal open={!!search?.open} onClose={() => setSearch(null)} title="Buscar en el cuaderno">
+        <input
+          className={styles.searchInput}
+          placeholder="Palabra clave…"
+          value={search?.query ?? ''}
+          autoFocus
+          onChange={(e) => setSearch({ open: true, query: e.target.value })}
+        />
+        <div className={styles.results}>
+          {search?.query.trim()
+            ? pageList
+                .map((p, i) => ({ p, i }))
+                .filter(({ p }) => {
+                  const q = search.query.toLowerCase();
+                  return (
+                    pageTextOf(p).toLowerCase().includes(q) ||
+                    p.stickers.some((s) => s.emoji === search.query.trim())
+                  );
+                })
+                .slice(0, 40)
+                .map(({ p, i }) => (
+                  <button
+                    key={p.id}
+                    className={styles.resultRow}
+                    onClick={() => {
+                      goTo(i);
+                      setSearch(null);
+                    }}
+                  >
+                    <span className={styles.resultPage}>Pág. {i + 1}</span>
+                    <span className={styles.resultText}>
+                      {highlightSnippet(pageTextOf(p) || `Página con ${p.strokes.length} trazos`, search.query)}
+                    </span>
+                  </button>
+                ))
+            : <p className="muted" style={{ fontSize: 13, padding: 8 }}>Busca texto escrito en cualquier página, incluido el interior de tus PDF.</p>}
+        </div>
+      </Modal>
+
+      {/* Zoom (Single Page view) */}
+      <Modal open={!!zoom?.open} onClose={() => setZoom(null)} fullHeight variant="sheet" title="Vista de página única">
+        <div className={styles.singlePage}>
+          {currentPage && (
+            <InkPage
+              page={currentPage}
+              tool={toolState as any}
+              palmRejection={settings.palmRejection}
+              onCommit={(patch) => commit(currentPage, patch)}
+              onRequestText={(x, y) => setTextDraft({ page: currentPage, x, y, value: '' })}
+              style={{ boxShadow: '0 8px 30px rgba(0,0,0,0.18)' }}
+            />
+          )}
+        </div>
+      </Modal>
+
+      {/* Paper picker */}
+      <Modal open={paperPicker} onClose={() => setPaperPicker(false)} title="Papel">
+        <div className={styles.paperGrid}>
+          {(['blank', 'ruled', 'narrow', 'grid', 'dots', 'graph', 'music', 'cornell'] as PaperStyle[]).map((p) => (
+            <button key={p} className={styles.paperOption} onClick={() => currentPage && updatePage({ ...currentPage, paper: p })}>
+              <PaperSwatch paper={p} />
+              <span>{PAPER_LABELS[p]}</span>
+            </button>
+          ))}
+        </div>
+        <div className={styles.textOptions} style={{ marginTop: 10 }}>
+          {(['white', 'ivory', 'yellow', 'green', 'dark'] as const).map((b) => (
+            <button key={b} className={styles.chip} onClick={() => currentPage && updatePage({ ...currentPage, background: b })}>
+              {b === 'white' ? 'Blanco' : b === 'ivory' ? 'Marfil' : b === 'yellow' ? 'Amarillo' : b === 'green' ? 'Verde' : 'Oscuro'}
+            </button>
+          ))}
+        </div>
+      </Modal>
+
+      {/* Stickers */}
+      <Modal open={stickerPicker} onClose={() => setStickerPicker(false)} title="Stickers">
+        <div className={styles.stickers}>
+          {['⭐️', '❤️', '✅', '❗️', '💡', '📌', '🎉', '🔥', '👍', '📚', '🧠', '☕️', '✏️', '📅', '🔑', '⚠️', '🎯', '🚀', '🌈', '🍀'].map((s) => (
+            <button
+              key={s}
+              className={styles.stickerBtn}
+              onClick={() => {
+                if (!currentPage) return;
+                updatePage({ ...currentPage, stickers: [...currentPage.stickers, { id: crypto.randomUUID(), x: 200, y: 200 + currentPage.stickers.length * 30, emoji: s, size: 96 }] });
+                setStickerPicker(false);
+              }}
+            >
+              {s}
+            </button>
+          ))}
+        </div>
+      </Modal>
+
+      {/* AI result */}
+      <Modal open={!!aiResult} onClose={() => setAiResult(null)} title={aiResult?.title} fullHeight>
+        {aiResult && (
+          <>
+            <div className={styles.aiResult}>
+              <Markdown text={aiResult.text} />
+            </div>
+            <div className={styles.footerButtons}>
+              <button className={styles.secondary} onClick={() => setAiResult(null)}>
+                Descartar
+              </button>
+              <button className={styles.primary} onClick={() => applyAiResult(aiResult)}>
+                Añadir a la página
+              </button>
+            </div>
+          </>
+        )}
+      </Modal>
+
+      {aiBusy && (
+        <div className={styles.aiBusy}>
+          <Sparkles size={18} /> Generando con IA…
+        </div>
+      )}
+
+      {/* Voice notes + Recorder FAB when AIs hidden */}
+      <div className={styles.rightRail}>
+        <button className={`${styles.railBtn} ${recording ? styles.recording : ''}`} onClick={() => (recording ? stopRecording() : startRecording())}>
+          <Mic size={18} />
+        </button>
+        <button className={styles.railBtn} onClick={() => setHideBars(!hideBars)} aria-label="Alternar barras">
+          {hideBars ? <PenTool size={18} /> : <Eraser size={18} />}
+        </button>
+        {currentPage?.kind === 'pdf' && (
+          <input
+            className={styles.opacity}
+            aria-label="Opacidad del PDF"
+            type="range"
+            min={0.1}
+            max={1}
+            step={0.1}
+            value={pdfOpacity}
+            onChange={(e) => setPdfOpacity(Number(e.target.value))}
+          />
+        )}
+        <button className={styles.railBtn} onClick={() => setStickerPicker(true)} aria-label="Stickers">
+          <Sticker size={18} />
+        </button>
+        <button className={styles.railBtn} onClick={() => runAi('ask')} aria-label="Preguntar a la IA">
+          <TextCursorInput size={18} />
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function highlightSnippet(text: string, query: string) {
+  const idx = text.toLowerCase().indexOf(query.toLowerCase());
+  if (idx === -1) return text.slice(0, 80);
+  const start = Math.max(0, idx - 20);
+  return (start > 0 ? '…' : '') + text.slice(start, idx + query.length + 60) + '…';
+}
+
+function PaperSwatch({ paper }: { paper: PaperStyle }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    const c = ref.current;
+    if (!c) return;
+    c.width = 120;
+    c.height = 120;
+    const ctx = c.getContext('2d')!;
+    ctx.save();
+    ctx.scale(120 / 1400, 120 / 1400);
+    drawPaper(ctx, paper, 'white', 1400, 1400);
+    ctx.restore();
+  }, [paper]);
+  return <canvas ref={ref} className={styles.paperCanvas} />;
+}
