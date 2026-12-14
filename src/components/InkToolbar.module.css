@@ -212,6 +212,54 @@
   }
 }
 
+.action {
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--label-secondary);
+  flex: none;
+}
+.action:active {
+  background: var(--fill);
+}
+
+.actionRecording {
+  background: #ff3b30;
+  color: #fff;
+  animation: rec-pulse 1.2s infinite;
+}
+
+@keyframes rec-pulse {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 rgba(255, 59, 48, 0.45);
+  }
+  50% {
+    box-shadow: 0 0 0 6px rgba(255, 59, 48, 0);
+  }
+}
+
+.pdfOpacity {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex: none;
+  padding: 0 4px;
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.3px;
+  color: var(--label-secondary);
+}
+
+.pdfOpacity input {
+  width: 58px;
+  height: 16px;
+  accent-color: var(--gn-blue, #2f5da8);
+}
+
 .customize {
   width: 34px;
   height: 34px;

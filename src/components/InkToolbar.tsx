@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
-import { GripVertical, SlidersHorizontal } from 'lucide-react';
+import { GripVertical, Mic, SlidersHorizontal, Sparkles } from 'lucide-react';
 import { HIGHLIGHTERS, PALETTE, type Tool, type ToolbarToolId } from '../types';
 import { TOOL_META } from './toolbarTools';
 import styles from './InkToolbar.module.css';
@@ -27,6 +27,11 @@ interface Props {
   onDeleteSelection: () => void;
   onMove: (x: number, y: number) => void;
   onCustomize: () => void;
+  recording: boolean;
+  onRecord: () => void;
+  onAskAI: () => void;
+  pdfOpacity: number | null;
+  onPdfOpacity: (value: number) => void;
 }
 
 const COLORS = [...PALETTE, '#FFD60A', '#64D2FF', '#BF5AF2', '#30D158'];
@@ -177,6 +182,20 @@ export function InkToolbar(props: Props) {
               aria-label={`Color ${c}`}
             />
           ))}
+          {props.pdfOpacity != null && (
+            <label className={styles.pdfOpacity} title="Opacidad del PDF">
+              <span>PDF</span>
+              <input
+                type="range"
+                min={0.1}
+                max={1}
+                step={0.1}
+                value={props.pdfOpacity}
+                onChange={(e) => props.onPdfOpacity(Number(e.target.value))}
+                aria-label="Opacidad del PDF"
+              />
+            </label>
+          )}
           {(isHighlighter || isPen) && (
             <div className={styles.sliderWrap}>
               <input
@@ -218,6 +237,17 @@ export function InkToolbar(props: Props) {
         <div className={styles.toolScroll}>
           {visibleTools.map(renderTool)}
         </div>
+        <button
+          className={`${styles.action} ${props.recording ? styles.actionRecording : ''}`}
+          onClick={props.onRecord}
+          aria-label={props.recording ? 'Detener nota de voz' : 'Nota de voz'}
+          title="Nota de voz"
+        >
+          <Mic size={17} />
+        </button>
+        <button className={styles.action} onClick={props.onAskAI} aria-label="Preguntar a la IA" title="Preguntar a la IA">
+          <Sparkles size={17} />
+        </button>
         <button className={styles.customize} onClick={props.onCustomize} aria-label="Personalizar barra" title="Personalizar barra">
           <SlidersHorizontal size={17} />
         </button>

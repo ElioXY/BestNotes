@@ -8,7 +8,6 @@ import {
   Layers,
   ListTree,
   Lock,
-  Mic,
   MoreHorizontal,
   PenTool,
   Plus,
@@ -18,9 +17,6 @@ import {
   Share,
   Sparkles,
   SquarePen,
-  Sticker,
-  TextCursorInput,
-  Eraser,
   Keyboard,
   X,
   PanelBottomClose,
@@ -404,6 +400,13 @@ export function NotebookView({ notebookId }: { notebookId: string }) {
           <button className={styles.headBtn} onClick={() => setShowShare(true)} aria-label="Compartir">
             <Share size={18} />
           </button>
+          <button
+            className={styles.headBtn}
+            onClick={() => setHideBars(!hideBars)}
+            aria-label={hideBars ? 'Mostrar barra de herramientas' : 'Ocultar barra de herramientas'}
+          >
+            {hideBars ? <PanelBottomOpen size={19} /> : <PanelBottomClose size={19} />}
+          </button>
           <button className={styles.headBtn} onClick={(e) => setMenu({ x: e.clientX, y: e.clientY })} aria-label="Más">
             <MoreHorizontal size={20} />
           </button>
@@ -519,6 +522,11 @@ export function NotebookView({ notebookId }: { notebookId: string }) {
             y={settings.toolbar.y}
             onMove={(x, y) => setSettings({ toolbar: { ...settings.toolbar, x, y } })}
             onCustomize={() => setShowToolbarSheet(true)}
+            recording={recording}
+            onRecord={() => (recording ? stopRecording() : startRecording())}
+            onAskAI={() => runAi('ask')}
+            pdfOpacity={currentPage?.kind === 'pdf' ? pdfOpacity : null}
+            onPdfOpacity={setPdfOpacity}
           />
         </>
       )}
@@ -838,37 +846,6 @@ export function NotebookView({ notebookId }: { notebookId: string }) {
         </div>
       )}
 
-      {/* Voice notes + Recorder FAB when AIs hidden */}
-      <div className={styles.rightRail}>
-        <button
-          className={`${styles.railBtn} ${recording ? styles.recording : ''}`}
-          onClick={() => (recording ? stopRecording() : startRecording())}
-          aria-label={recording ? 'Detener nota de voz' : 'Nota de voz'}
-        >
-          <Mic size={18} />
-        </button>
-        <button className={styles.railBtn} onClick={() => setHideBars(!hideBars)} aria-label="Alternar barras">
-          {hideBars ? <PanelBottomOpen size={18} /> : <PanelBottomClose size={18} />}
-        </button>
-        {currentPage?.kind === 'pdf' && (
-          <input
-            className={styles.opacity}
-            aria-label="Opacidad del PDF"
-            type="range"
-            min={0.1}
-            max={1}
-            step={0.1}
-            value={pdfOpacity}
-            onChange={(e) => setPdfOpacity(Number(e.target.value))}
-          />
-        )}
-        <button className={styles.railBtn} onClick={() => setStickerPicker(true)} aria-label="Stickers">
-          <Sticker size={18} />
-        </button>
-        <button className={styles.railBtn} onClick={() => runAi('ask')} aria-label="Preguntar a la IA">
-          <TextCursorInput size={18} />
-        </button>
-      </div>
     </div>
   );
 }
