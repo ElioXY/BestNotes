@@ -13,6 +13,5 @@ RUN apt-get update \
 COPY --from=build /app/target/release/bestnotes-server /usr/local/bin/bestnotes-server
 ENV PORT=8080 \
     DATABASE_PATH=/data/bestnotes.db
-VOLUME ["/data"]
 EXPOSE 8080
 CMD ["bestnotes-server"]

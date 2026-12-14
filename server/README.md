@@ -3,6 +3,19 @@
 Backend de sincronización para BestNotes. Escrito en Rust (axum + SQLite). Guarda cuentas,
 filas de la biblioteca (cuadernos, páginas, carpetas, PDF) y los blobs binarios de los PDF.
 
+## Servidor público
+
+Este servidor ya está desplegado en Railway:
+
+- URL: `https://bestnotes-sync-production.up.railway.app`
+- Proyecto: `welcoming-benevolence`, servicio `bestnotes-sync`
+- Volumen: `bestnotes-sync-volume`, montado en `/data`
+- Base de datos: `/data/bestnotes.db`
+
+Pon esa URL en la app: **Ajustes → Sincronización**.
+El plan Free duerme el servicio tras unos minutos sin uso. La primera sincronización puede
+tardar unos segundos en despertarlo.
+
 ## Ejecutar
 
 ```bash
