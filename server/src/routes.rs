@@ -57,10 +57,6 @@ pub fn router(state: AppState) -> Router {
         .with_state(state)
 }
 
-async fn method_not_allowed() -> AppError {
-    AppError::method_not_allowed()
-}
-
 // ---------------------------------------------------------------------------
 // Errors
 // ---------------------------------------------------------------------------
@@ -80,9 +76,6 @@ impl AppError {
     }
     pub fn payload_too_large() -> Self {
         Self(StatusCode::PAYLOAD_TOO_LARGE, "Cuerpo de la petición demasiado grande".into())
-    }
-    pub fn method_not_allowed() -> Self {
-        Self(StatusCode::METHOD_NOT_ALLOWED, "Método no permitido".into())
     }
     fn internal() -> Self {
         Self(StatusCode::INTERNAL_SERVER_ERROR, "Error interno del servidor".into())

@@ -1,6 +1,8 @@
 node_modules/
 dist/
 .tools/
+tests/client-sync/dist/
+server/target/
 *.log
 .DS_Store
 .vscode/

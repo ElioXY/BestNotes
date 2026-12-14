@@ -123,6 +123,26 @@ builder ios distribute  # instalación OTA (firma con tu Apple ID)
    en el primer dispositivo y **Iniciar sesión** en el resto.
 3. La app sincroniza automáticamente cada 45 s y al volver del segundo plano.
 
+Se sincronizan cuadernos, páginas, trazos, carpetas y PDF. Los borrados viajan como lápidas:
+si eliminas un cuaderno en un dispositivo, desaparece en los demás y una copia vieja offline no
+lo puede resucitar.
+
+### Probar la sincronización
+
+Con el servidor en marcha, dos pruebas cubren el ciclo completo. La primera habla el protocolo
+HTTP; la segunda usa el motor real de la app (registro, push, pull, PDF y borrados):
+
+```bash
+node server/tests/e2e-sync.mjs
+
+npx vite build --config tests/client-sync/vite.config.ts
+node tests/client-sync/dist/main.mjs seed  /tmp/bestnotes-state.json
+node tests/client-sync/dist/main.mjs pull  /tmp/bestnotes-state.json   # segundo dispositivo
+node tests/client-sync/dist/main.mjs check /tmp/bestnotes-state.json
+node tests/client-sync/dist/main.mjs delete /tmp/bestnotes-state.json
+node tests/client-sync/dist/main.mjs verify-gone /tmp/bestnotes-state.json
+```
+
 ---
 
 ## 4. Arquitectura

@@ -118,11 +118,17 @@ export interface PdfFile {
   updatedAt: number;
 }
 
+export type TombstoneKind = 'notebooks' | 'pages' | 'folders' | 'pdfs';
+
+/** Deleted ids with the time of deletion, so other devices remove them too. */
+export type Tombstones = Partial<Record<TombstoneKind, Record<ID, number>>>;
+
 export interface Library {
   notebooks: Record<ID, Notebook>;
   pages: Record<ID, Page>;
   folders: Record<ID, Folder>;
   pdfs: Record<ID, PdfFile>;
+  deleted: Tombstones;
 }
 
 export interface Settings {

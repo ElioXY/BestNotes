@@ -167,6 +167,20 @@ pub fn upsert_row(
     body: &str,
     updated_at: i64,
 ) -> rusqlite::Result<bool> {
+    // A deletion wins over any row that is not strictly newer. Without this
+    // check an offline device would resurrect a deleted row on its next push.
+    let deleted_at: Option<i64> = tx
+        .query_row(
+            "SELECT updated_at FROM deleted WHERE user_id = ?1 AND kind = ?2 AND id = ?3",
+            params![user_id, kind, id],
+            |r| r.get(0),
+        )
+        .optional()?;
+    if let Some(tombstone_at) = deleted_at {
+        if updated_at <= tombstone_at {
+            return Ok(false);
+        }
+    }
     let existing: Option<i64> = tx
         .query_row(
             "SELECT updated_at FROM rows WHERE user_id = ?1 AND kind = ?2 AND id = ?3",

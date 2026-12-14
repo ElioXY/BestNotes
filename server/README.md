@@ -30,6 +30,32 @@ docker run -d -p 8080:8080 -v bestnotes-data:/data --name bestnotes-server bestn
 Publícalo con HTTPS (Railway, Fly.io, Render, un VPS con Caddy/Nginx o tu NAS) y usa esa URL
 en la app: **Ajustes → Sincronización**.
 
+## Prueba extremo a extremo
+
+Con el servidor levantado, el script hace el ciclo real por HTTP: registro, login en un segundo
+dispositivo, push, pull, subida y descarga de un PDF, conflicto de última escritura y errores
+de credenciales.
+
+```bash
+node tests/e2e-sync.mjs
+# o contra otro host:
+BESTNOTES_SYNC_URL=http://127.0.0.1:8080 node tests/e2e-sync.mjs
+```
+
+Además, `../tests/client-sync` usa el motor real de la app (zustand + IndexedDB simulado) para
+simular dos dispositivos. Compílalo y ejecútalo desde la raíz del repo:
+
+```bash
+npx vite build --config tests/client-sync/vite.config.ts
+node tests/client-sync/dist/main.mjs seed  /tmp/bestnotes-state.json
+node tests/client-sync/dist/main.mjs pull  /tmp/bestnotes-state.json
+node tests/client-sync/dist/main.mjs check /tmp/bestnotes-state.json
+node tests/client-sync/dist/main.mjs delete /tmp/bestnotes-state.json
+node tests/client-sync/dist/main.mjs verify-gone /tmp/bestnotes-state.json
+```
+
+El workflow **Server Build** ejecuta las dos pruebas en cada cambio.
+
 ## API
 
 Todas las rutas son JSON excepto el blob:

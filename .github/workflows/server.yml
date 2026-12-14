@@ -19,6 +19,15 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install app dependencies
+        working-directory: .
+        run: npm ci --no-audit --no-fund
+      - name: Build client harness
+        working-directory: .
+        run: npx vite build --config tests/client-sync/vite.config.ts
       - name: Cache cargo
         uses: actions/cache@v4
         with:
@@ -31,3 +40,21 @@ jobs:
         run: cargo build --release
       - name: Test
         run: cargo test --release
+
+      - name: Sync E2E over HTTP
+        run: |
+          rm -f /tmp/bestnotes-e2e.db*
+          DATABASE_PATH=/tmp/bestnotes-e2e.db RUST_LOG=warn ./target/release/bestnotes-server &
+          SERVER_PID=$!
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:8080/api/health > /dev/null; then break; fi
+            sleep 1
+          done
+          node tests/e2e-sync.mjs
+          rm -f /tmp/client-state.json
+          node ../tests/client-sync/dist/main.mjs seed /tmp/client-state.json
+          node ../tests/client-sync/dist/main.mjs pull /tmp/client-state.json
+          node ../tests/client-sync/dist/main.mjs check /tmp/client-state.json
+          node ../tests/client-sync/dist/main.mjs delete /tmp/client-state.json
+          node ../tests/client-sync/dist/main.mjs verify-gone /tmp/client-state.json
+          kill $SERVER_PID

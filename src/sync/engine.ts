@@ -16,7 +16,7 @@
  */
 import { useLibrary, pdfBlobs } from '../store/library';
 import { useUI } from '../store/ui';
-import type { Library } from '../types';
+import type { Library, TombstoneKind, Tombstones } from '../types';
 
 export interface SyncResult {
   pushed: number;
@@ -115,6 +115,7 @@ export async function syncNow(): Promise<SyncResult> {
     pages: remote.pages,
     folders: remote.folders,
     pdfs: remote.pdfs,
+    deleted: remote.deleted,
   });
 
   // 2. Download PDF blobs we do not have yet.
@@ -137,14 +138,20 @@ export async function syncNow(): Promise<SyncResult> {
   // 3. Push local rows newer than the last sync.
   const push = <T extends { updatedAt: number }>(rows: Record<string, T>): Record<string, T> =>
     Object.fromEntries(Object.entries(rows).filter(([, r]) => r.updatedAt > since));
+  const deleted = recentDeletions(state.deleted, since);
   const payload = {
     token: sync.sessionToken,
     notebooks: push(state.notebooks),
     pages: push(state.pages),
     folders: push(state.folders),
     pdfs: push(state.pdfs),
+    deleted,
   };
-  const pushed = Object.keys(payload.notebooks).length + Object.keys(payload.pages).length + Object.keys(payload.folders).length;
+  const pushed =
+    Object.keys(payload.notebooks).length +
+    Object.keys(payload.pages).length +
+    Object.keys(payload.folders).length +
+    Object.values(deleted).reduce((n, ids) => n + Object.keys(ids ?? {}).length, 0);
 
   // Upload PDF blobs that are new locally.
   for (const pdf of Object.values(payload.pdfs)) {
@@ -168,6 +175,16 @@ export async function syncNow(): Promise<SyncResult> {
 let timer: number | undefined;
 let lastRun = 0;
 let running = false;
+
+/** Tombstones newer than `since`, so a device only reports each deletion once. */
+function recentDeletions(deleted: Tombstones | undefined, since: number): Tombstones {
+  const out: Tombstones = {};
+  for (const kind of Object.keys(deleted ?? {}) as TombstoneKind[]) {
+    const ids = Object.entries(deleted?.[kind] ?? {}).filter(([, ts]) => ts > since);
+    if (ids.length) out[kind] = Object.fromEntries(ids);
+  }
+  return out;
+}
 
 /** Background auto-sync: every 45s when enabled, plus after local edits settle. */
 export function startAutoSync() {

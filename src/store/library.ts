@@ -6,7 +6,7 @@
 import { create } from 'zustand';
 import { get as idbGet, set as idbSet } from 'idb-keyval';
 import { nanoid } from 'nanoid';
-import type { Folder, ID, Library, Notebook, Page, PdfFile } from '../types';
+import type { Folder, ID, Library, Notebook, Page, PdfFile, TombstoneKind, Tombstones } from '../types';
 
 const LIBRARY_KEY = 'bestnotes.library.v1';
 const PDFS_KEY = 'bestnotes.pdfs.v1';
@@ -25,7 +25,33 @@ export const pdfBlobs = {
   },
 };
 
-const emptyLibrary = (): Library => ({ notebooks: {}, pages: {}, folders: {}, pdfs: {} });
+const emptyLibrary = (): Library => ({ notebooks: {}, pages: {}, folders: {}, pdfs: {}, deleted: {} });
+
+/** Adds ids to the tombstone map with one deletion timestamp. */
+const addTombstones = (current: Tombstones, entries: Array<[TombstoneKind, string[]]>, ts: number): Tombstones => {
+  let next: Tombstones = current;
+  for (const [kind, ids] of entries) {
+    if (!ids.length) continue;
+    next = { ...next, [kind]: { ...(next[kind] ?? {}) } };
+    for (const id of ids) next[kind]![id] = ts;
+  }
+  return next;
+};
+
+/** Merges tombstones from another device; the newest deletion wins. */
+const mergeTombstones = (current: Tombstones, incoming: Tombstones | undefined): Tombstones => {
+  if (!incoming) return current;
+  let next: Tombstones = current;
+  for (const kind of Object.keys(incoming) as TombstoneKind[]) {
+    const ids = incoming[kind];
+    if (!ids) continue;
+    next = { ...next, [kind]: { ...(next[kind] ?? {}) } };
+    for (const [id, ts] of Object.entries(ids)) {
+      if (!next[kind]![id] || ts > next[kind]![id]) next[kind]![id] = ts;
+    }
+  }
+  return next;
+};
 
 export interface LibraryActions {
   hydrate: () => Promise<void>;
@@ -76,8 +102,8 @@ const pickName = (n: number) => (n === 1 ? 'Cuaderno nuevo' : `Cuaderno nuevo ${
 
 export const useLibrary = create<LibraryState>((set, get) => {
   const save = () => {
-    const { notebooks, pages, folders, pdfs } = get();
-    void idbSet(LIBRARY_KEY, { notebooks, pages, folders, pdfs });
+    const { notebooks, pages, folders, pdfs, deleted } = get();
+    void idbSet(LIBRARY_KEY, { notebooks, pages, folders, pdfs, deleted });
   };
 
   return {
@@ -85,7 +111,7 @@ export const useLibrary = create<LibraryState>((set, get) => {
 
     hydrate: async () => {
       const saved = await idbGet<Library>(LIBRARY_KEY);
-      if (saved) set({ ...saved });
+      if (saved) set({ ...saved, deleted: saved.deleted ?? {} });
     },
 
     persist: async () => {
@@ -134,7 +160,11 @@ export const useLibrary = create<LibraryState>((set, get) => {
       nb.pageIds.forEach((pid) => delete pages[pid]);
       const notebooks = { ...get().notebooks };
       delete notebooks[id];
-      set({ notebooks, pages });
+      const deleted = addTombstones(get().deleted ?? {}, [
+        ['notebooks', [id]],
+        ['pages', nb.pageIds],
+      ], Date.now());
+      set({ notebooks, pages, deleted });
       save();
     },
 
@@ -203,7 +233,8 @@ export const useLibrary = create<LibraryState>((set, get) => {
         pageIds.push(fresh.id);
         pages = { ...pages, [fresh.id]: fresh };
       }
-      set({ pages, notebooks: { ...get().notebooks, [notebookId]: { ...nb, pageIds, updatedAt: Date.now() } } });
+      const deleted = addTombstones(get().deleted ?? {}, [['pages', [pageId]]], Date.now());
+      set({ pages, deleted, notebooks: { ...get().notebooks, [notebookId]: { ...nb, pageIds, updatedAt: Date.now() } } });
       save();
     },
 
@@ -260,7 +291,8 @@ export const useLibrary = create<LibraryState>((set, get) => {
       Object.values(notebooks).forEach((nb) => {
         if (nb.folderId && ids.includes(nb.folderId)) notebooks[nb.id] = { ...nb, folderId: null };
       });
-      set({ folders, notebooks });
+      const deleted = addTombstones(get().deleted ?? {}, [['folders', ids]], Date.now());
+      set({ folders, notebooks, deleted });
       save();
     },
 
@@ -271,9 +303,26 @@ export const useLibrary = create<LibraryState>((set, get) => {
 
     applyRemote: (payload) => {
       let changed = 0;
-      const merge = <T extends { updatedAt: number }>(local: Record<string, T>, remote: Record<string, T> | undefined) => {
+      const s = get();
+      const deleted = mergeTombstones(s.deleted ?? {}, payload.deleted);
+      const tombstoneAt = (kind: TombstoneKind, id: string) => deleted[kind]?.[id] ?? 0;
+
+      const merge = <T extends { updatedAt: number }>(
+        kind: TombstoneKind,
+        local: Record<string, T>,
+        remote: Record<string, T> | undefined,
+      ) => {
         const next = { ...local };
+        // Rows already deleted on another device go away, even if a stale copy
+        // is still present locally or arrives in this same pull.
+        for (const id of Object.keys(next)) {
+          if (tombstoneAt(kind, id) >= next[id].updatedAt) {
+            delete next[id];
+            changed++;
+          }
+        }
         for (const [id, row] of Object.entries(remote ?? {})) {
+          if (tombstoneAt(kind, id) >= row.updatedAt) continue;
           const existing = next[id];
           if (!existing || row.updatedAt >= existing.updatedAt) {
             next[id] = row;
@@ -282,12 +331,11 @@ export const useLibrary = create<LibraryState>((set, get) => {
         }
         return next;
       };
-      const s = get();
-      const notebooks = merge(s.notebooks, payload.notebooks);
-      const pages = merge(s.pages, payload.pages);
-      const folders = merge(s.folders, payload.folders);
-      const pdfs = merge(s.pdfs, payload.pdfs);
-      set({ notebooks, pages, folders, pdfs });
+      const notebooks = merge('notebooks', s.notebooks, payload.notebooks);
+      const pages = merge('pages', s.pages, payload.pages);
+      const folders = merge('folders', s.folders, payload.folders);
+      const pdfs = merge('pdfs', s.pdfs, payload.pdfs);
+      set({ notebooks, pages, folders, pdfs, deleted });
       save();
       return changed;
     },
@@ -302,13 +350,13 @@ export const sortedNotebooks = (notebooks: Record<ID, Notebook>) =>
   });
 
 export const exportLibrary = async (): Promise<{ library: Library; blobs: Record<string, string> }> => {
-  const { notebooks, pages, folders, pdfs } = useLibrary.getState();
+  const { notebooks, pages, folders, pdfs, deleted } = useLibrary.getState();
   const blobs: Record<string, string> = {};
   for (const id of Object.keys(pdfs)) {
     const data = await pdfBlobs.get(id);
     if (data) blobs[id] = arrayBufferToBase64(data);
   }
-  return { library: { notebooks, pages, folders, pdfs }, blobs };
+  return { library: { notebooks, pages, folders, pdfs, deleted }, blobs };
 };
 
 export const arrayBufferToBase64 = (buf: ArrayBuffer) => {
