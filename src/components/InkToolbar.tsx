@@ -1,5 +1,7 @@
-import { Hand, Highlighter, Image as ImageIcon, LassoSelect, PenTool, Scissors, SquareDashed, Sticker, Eraser, X } from 'lucide-react';
-import { HIGHLIGHTERS, PALETTE, type Tool } from '../types';
+import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
+import { GripVertical, SlidersHorizontal } from 'lucide-react';
+import { HIGHLIGHTERS, PALETTE, type Tool, type ToolbarToolId } from '../types';
+import { TOOL_META } from './toolbarTools';
 import styles from './InkToolbar.module.css';
 
 interface Props {
@@ -10,6 +12,9 @@ interface Props {
   highlighterWidth: number;
   enableLasso: boolean;
   enableTape: boolean;
+  tools: ToolbarToolId[];
+  x: number | null;
+  y: number | null;
   onTool: (tool: Tool) => void;
   onColor: (color: string) => void;
   onPenWidth: (w: number) => void;
@@ -20,10 +25,13 @@ interface Props {
   onCameraScan: () => void;
   selectionCount: number;
   onDeleteSelection: () => void;
-  onClose: () => void;
+  onMove: (x: number, y: number) => void;
+  onCustomize: () => void;
 }
 
 const COLORS = [...PALETTE, '#FFD60A', '#64D2FF', '#BF5AF2', '#30D158'];
+
+type Point = { x: number; y: number };
 
 export function InkToolbar(props: Props) {
   const {
@@ -34,6 +42,7 @@ export function InkToolbar(props: Props) {
     highlighterWidth,
     enableLasso,
     enableTape,
+    tools,
     onTool,
     onColor,
     onPenWidth,
@@ -45,8 +54,106 @@ export function InkToolbar(props: Props) {
   const isEraser = tool === 'eraser';
   const isHighlighter = tool === 'highlighter';
 
+  const barRef = useRef<HTMLDivElement>(null);
+  const [pos, setPos] = useState<Point | null>(
+    props.x != null && props.y != null ? { x: props.x, y: props.y } : null,
+  );
+  const [dragging, setDragging] = useState(false);
+
+  useEffect(() => {
+    setPos(props.x != null && props.y != null ? { x: props.x, y: props.y } : null);
+  }, [props.x, props.y]);
+
+  const clampPoint = (point: Point): Point => {
+    const el = barRef.current;
+    if (!el) return point;
+    const rect = el.getBoundingClientRect();
+    const pad = 8;
+    return {
+      x: Math.min(Math.max(pad, point.x), Math.max(pad, window.innerWidth - rect.width - pad)),
+      y: Math.min(Math.max(pad, point.y), Math.max(pad, window.innerHeight - rect.height - pad)),
+    };
+  };
+
+  useEffect(() => {
+    const onResize = () => setPos((p) => (p ? clampPoint(p) : p));
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  });
+
+  const startDrag = (e: ReactPointerEvent<HTMLButtonElement>) => {
+    const el = barRef.current;
+    if (!el) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const rect = el.getBoundingClientRect();
+    const origin = { x: rect.left, y: rect.top };
+    let last: Point = clampPoint(origin);
+    setPos(last);
+    setDragging(true);
+    const startX = e.clientX;
+    const startY = e.clientY;
+
+    const move = (ev: PointerEvent) => {
+      last = clampPoint({ x: origin.x + ev.clientX - startX, y: origin.y + ev.clientY - startY });
+      setPos(last);
+    };
+    const up = () => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+      window.removeEventListener('pointercancel', up);
+      setDragging(false);
+      props.onMove(last.x, last.y);
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+    window.addEventListener('pointercancel', up);
+  };
+
+  const visibleTools = tools.filter((id) => (id === 'lasso' ? enableLasso : id === 'tape' ? enableTape : true));
+
+  const renderTool = (id: ToolbarToolId) => {
+    const meta = TOOL_META[id];
+    if (id === 'image') {
+      return (
+        <button key={id} className={styles.tool} onClick={props.onInsertImage} aria-label={meta.label}>
+          {meta.icon}
+        </button>
+      );
+    }
+    if (id === 'sticker') {
+      return (
+        <button key={id} className={styles.tool} onClick={props.onInsertSticker} aria-label={meta.label}>
+          {meta.icon}
+        </button>
+      );
+    }
+    if (id === 'camera') {
+      return (
+        <button key={id} className={styles.tool} onClick={props.onCameraScan} aria-label={meta.label}>
+          {meta.icon}
+        </button>
+      );
+    }
+    return (
+      <button
+        key={id}
+        className={`${styles.tool} ${tool === id ? styles.toolActive : ''}`}
+        onClick={() => onTool(id as Tool)}
+        aria-label={meta.label}
+        aria-pressed={tool === id}
+      >
+        {meta.icon}
+      </button>
+    );
+  };
+
   return (
-    <div className={styles.toolbar}>
+    <div
+      ref={barRef}
+      className={`${styles.toolbar} ${pos ? styles.floating : styles.docked} ${dragging ? styles.dragging : ''}`}
+      style={pos ? { left: pos.x, top: pos.y } : undefined}
+    >
       {props.selectionCount > 0 && (
         <div className={styles.selectionBar}>
           <span>{props.selectionCount} elementos</span>
@@ -55,6 +162,7 @@ export function InkToolbar(props: Props) {
           </button>
         </div>
       )}
+
       {(isPen || isHighlighter || isEraser) && (
         <div className={styles.strip}>
           {(isHighlighter ? HIGHLIGHTERS : COLORS).map((c) => (
@@ -77,7 +185,10 @@ export function InkToolbar(props: Props) {
                 max={isHighlighter ? 40 : 10}
                 step={isHighlighter ? 1 : 0.1}
                 value={isHighlighter ? highlighterWidth : penWidth}
-                onChange={(e) => (isHighlighter ? onHighlighterWidth(Number(e.target.value)) : onPenWidth(Number(e.target.value)))}
+                onChange={(e) =>
+                  isHighlighter ? onHighlighterWidth(Number(e.target.value)) : onPenWidth(Number(e.target.value))
+                }
+                aria-label="Grosor"
               />
               <span className={styles.sizePreview}>
                 <span
@@ -95,45 +206,20 @@ export function InkToolbar(props: Props) {
       )}
 
       <div className={styles.tools}>
-        <button className={`${styles.tool} ${tool === 'pen' ? styles.toolActive : ''}`} onClick={() => onTool('pen')} aria-label="Bolígrafo">
-          <PenTool size={21} />
+        <button
+          className={`${styles.grip} no-press`}
+          onPointerDown={startDrag}
+          aria-label="Mover barra de herramientas"
+          title="Arrastra para mover"
+        >
+          <GripVertical size={18} />
         </button>
-        <button className={`${styles.tool} ${tool === 'highlighter' ? styles.toolActive : ''}`} onClick={() => onTool('highlighter')} aria-label="Subrayador">
-          <Highlighter size={21} />
+        <div className={styles.toolScroll}>
+          {visibleTools.map(renderTool)}
+        </div>
+        <button className={styles.customize} onClick={props.onCustomize} aria-label="Personalizar barra" title="Personalizar barra">
+          <SlidersHorizontal size={19} />
         </button>
-        <button className={`${styles.tool} ${tool === 'eraser' ? styles.toolActive : ''}`} onClick={() => onTool('eraser')} aria-label="Borrador">
-          <Eraser size={21} />
-        </button>
-        {enableLasso ? (
-          <button className={`${styles.tool} ${tool === 'lasso' ? styles.toolActive : ''}`} onClick={() => onTool('lasso')} aria-label="Lazo">
-            <LassoSelect size={21} />
-          </button>
-        ) : null}
-        <button className={`${styles.tool} ${tool === 'select' ? styles.toolActive : ''}`} onClick={() => onTool('select')} aria-label="Seleccionar">
-          <SquareDashed size={21} />
-        </button>
-        {enableTape ? (
-          <button className={`${styles.tool} ${tool === 'tape' ? styles.toolActive : ''}`} onClick={() => onTool('tape')} aria-label="Cinta">
-            <Scissors size={20} />
-          </button>
-        ) : null}
-        <button className={`${styles.tool} ${tool === 'text' ? styles.toolActive : ''}`} onClick={() => onTool('text')} aria-label="Texto">
-          <Hand size={21} />
-        </button>
-        <button className={styles.tool} onClick={props.onInsertImage} aria-label="Importar imagen">
-          <ImageIcon size={21} />
-        </button>
-        <button className={styles.tool} onClick={props.onInsertSticker} aria-label="Stickers">
-          <Sticker size={21} />
-        </button>
-        <button className={styles.tool} onClick={props.onCameraScan} aria-label="Escanear documento">
-          <span style={{ fontSize: 17 }}>📷</span>
-        </button>
-        {props.onClose ? (
-          <button className={styles.toolClose} onClick={props.onClose} aria-label="Ocultar barra">
-            <X size={18} />
-          </button>
-        ) : null}
       </div>
     </div>
   );

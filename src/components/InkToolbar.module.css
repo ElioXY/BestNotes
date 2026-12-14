@@ -1,13 +1,31 @@
 .toolbar {
   position: fixed;
-  left: 12px;
-  right: 12px;
-  bottom: calc(env(safe-area-inset-bottom) + 12px);
+  z-index: 60;
   display: flex;
   flex-direction: column;
   gap: 8px;
-  z-index: 60;
+  width: min(680px, calc(100vw - 16px));
   pointer-events: none;
+  transition:
+    left 220ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    top 220ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    bottom 220ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.docked {
+  left: 50%;
+  bottom: calc(env(safe-area-inset-bottom) + 14px);
+  transform: translateX(-50%);
+}
+
+.floating {
+  transform: none;
+}
+
+.dragging {
+  transition: none;
+  opacity: 0.97;
+  filter: drop-shadow(0 14px 30px rgba(0, 0, 0, 0.22));
 }
 
 .strip,
@@ -22,13 +40,26 @@
   gap: 8px;
   padding: 8px 12px;
   border-radius: 16px;
-  background: color-mix(in srgb, var(--bg-elevated) 88%, transparent);
+  background: color-mix(in srgb, var(--bg-elevated) 94%, transparent);
   backdrop-filter: var(--blur);
   -webkit-backdrop-filter: var(--blur);
-  box-shadow: var(--shadow-card), 0 8px 28px rgba(0, 0, 0, 0.12);
+  box-shadow: var(--shadow-card), 0 10px 30px rgba(0, 0, 0, 0.14);
   overflow-x: auto;
   scrollbar-width: none;
+  animation: strip-in 180ms cubic-bezier(0.2, 0.8, 0.2, 1);
 }
+
+@keyframes strip-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
 .strip::-webkit-scrollbar {
   display: none;
 }
@@ -38,7 +69,7 @@
   height: 26px;
   border-radius: 50%;
   flex: none;
-  transition: transform 120ms;
+  transition: transform 160ms cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 160ms ease;
 }
 
 .dotActive {
@@ -59,7 +90,7 @@
 
 .slider {
   flex: 1;
-  accent-color: var(--label);
+  accent-color: var(--gn-blue, #2f5da8);
   height: 22px;
 }
 
@@ -80,45 +111,78 @@
 .tools {
   display: flex;
   align-items: center;
-  gap: 1px;
-  padding: 6px 8px;
+  gap: 2px;
+  padding: 6px 8px 6px 4px;
   border-radius: 18px;
-  background: color-mix(in srgb, var(--bg-elevated) 88%, transparent);
+  background: color-mix(in srgb, var(--bg-elevated) 96%, transparent);
   backdrop-filter: var(--blur);
   -webkit-backdrop-filter: var(--blur);
-  box-shadow: var(--shadow-card), 0 8px 28px rgba(0, 0, 0, 0.12);
+  box-shadow: var(--shadow-card), 0 10px 30px rgba(0, 0, 0, 0.14);
+}
+
+.grip {
+  width: 24px;
+  flex: none;
+  align-self: stretch;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--label-tertiary);
+  border-radius: 10px;
+  cursor: grab;
+  touch-action: none;
+}
+.grip:active {
+  cursor: grabbing;
+  background: var(--fill);
+}
+
+.toolScroll {
+  display: flex;
+  align-items: center;
+  gap: 1px;
   overflow-x: auto;
   scrollbar-width: none;
+  flex: 1;
+  min-width: 0;
 }
-.tools::-webkit-scrollbar {
+.toolScroll::-webkit-scrollbar {
   display: none;
 }
 
 .tool {
   width: 44px;
   height: 44px;
-  border-radius: 12px;
+  border-radius: 11px;
   display: flex;
   align-items: center;
   justify-content: center;
   color: var(--label-secondary);
   flex: none;
-  transition: background 120ms;
+  transition:
+    background 160ms ease,
+    color 160ms ease,
+    transform 160ms cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
 .toolActive {
-  background: var(--label);
-  color: var(--bg-elevated);
+  background: color-mix(in srgb, var(--gn-blue, #2f5da8) 12%, transparent);
+  color: var(--gn-blue, #2f5da8);
 }
 
-.toolClose {
-  width: 34px;
+.customize {
+  width: 40px;
   height: 44px;
+  border-radius: 11px;
   display: flex;
   align-items: center;
   justify-content: center;
   color: var(--label-tertiary);
   flex: none;
+}
+.customize:active {
+  background: var(--fill);
+  color: var(--label);
 }
 
 .selectionBar {
@@ -131,6 +195,7 @@
   color: var(--bg-elevated);
   font-size: 14px;
   font-weight: 500;
+  animation: strip-in 180ms ease;
 }
 
 .deleteSel {

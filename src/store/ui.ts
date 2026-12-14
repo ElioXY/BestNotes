@@ -48,6 +48,7 @@ export const useUI = create<UIState>((set, get) => ({
       ...(saved ?? {}),
       ai: { ...DEFAULT_SETTINGS.ai, ...(saved?.ai ?? {}) },
       sync: { ...DEFAULT_SETTINGS.sync, ...(saved?.sync ?? {}) },
+      toolbar: { ...DEFAULT_SETTINGS.toolbar, ...(saved?.toolbar ?? {}) },
     };
     if (!settings.sync.deviceId) {
       settings.sync.deviceId = crypto.randomUUID();

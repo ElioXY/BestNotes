@@ -32,6 +32,13 @@
   color: var(--label);
 }
 
+.titleLogo {
+  flex: none;
+  margin-right: 7px;
+  border-radius: 8px;
+  box-shadow: 0 2px 8px rgba(31, 58, 110, 0.28);
+}
+
 .titleChevron {
   color: var(--label-tertiary);
   margin-top: 2px;

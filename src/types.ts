@@ -3,6 +3,17 @@ export type ID = string;
 export type PenType = 'pen' | 'highlighter' | 'tape' | 'eraser';
 export type Tool = PenType | 'select' | 'text' | 'lasso' | 'image';
 
+/** Tools that can live in the floating toolbar. */
+export type ToolbarToolId = 'pen' | 'highlighter' | 'eraser' | 'lasso' | 'select' | 'tape' | 'text' | 'image' | 'sticker' | 'camera';
+
+export interface ToolbarSettings {
+  /** Visible tools, in display order. */
+  tools: ToolbarToolId[];
+  /** Floating position in CSS pixels; null docks the bar at the bottom center. */
+  x: number | null;
+  y: number | null;
+}
+
 export interface Point {
   x: number;
   y: number;
@@ -149,6 +160,7 @@ export interface Settings {
   enableTape: boolean;
   enableLasso: boolean;
   handwritingFont: 'system' | 'hand' | 'serif' | 'mono';
+  toolbar: ToolbarSettings;
   ai: {
     provider: AIProvider;
     apiKey: string;
@@ -192,6 +204,11 @@ export const DEFAULT_SETTINGS: Settings = {
   enableTape: true,
   enableLasso: true,
   handwritingFont: 'hand',
+  toolbar: {
+    tools: ['pen', 'highlighter', 'eraser', 'lasso', 'select', 'tape', 'text', 'image', 'sticker', 'camera'],
+    x: null,
+    y: null,
+  },
   ai: {
     provider: 'openai',
     apiKey: '',

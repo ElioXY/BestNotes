@@ -1,0 +1,131 @@
+.head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 2px 0;
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: -0.2px;
+}
+
+.close {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--label-secondary);
+}
+
+.hint {
+  margin: 2px 0 14px;
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--label-secondary);
+}
+
+.groupTitle {
+  font-size: 12px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+  color: var(--label-secondary);
+  margin: 14px 4px 7px;
+}
+
+.list {
+  background: var(--bg-grouped);
+  border-radius: 14px;
+  overflow: hidden;
+}
+
+.row {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  min-height: 46px;
+  padding: 4px 10px 4px 14px;
+  text-align: left;
+  border-bottom: 0.5px solid var(--separator);
+}
+.row:last-child {
+  border-bottom: none;
+}
+
+.icon {
+  display: flex;
+  color: var(--label-secondary);
+  flex: none;
+}
+
+.label {
+  flex: 1;
+  font-size: 14.5px;
+  font-weight: 500;
+}
+
+.arrows {
+  display: flex;
+  gap: 4px;
+}
+
+.arrow {
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  background: var(--fill);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--label-secondary);
+}
+.arrow:disabled {
+  opacity: 0.3;
+}
+
+.check {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: 1.5px solid var(--separator);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: transparent;
+  flex: none;
+}
+.check.on {
+  background: var(--gn-blue, #2f5da8);
+  border-color: var(--gn-blue, #2f5da8);
+  color: #fff;
+}
+
+.plus {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--gn-blue, #2f5da8);
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--gn-blue, #2f5da8) 10%, transparent);
+}
+
+.footer {
+  display: flex;
+  gap: 10px;
+  margin: 18px 0 8px;
+}
+
+.ghost {
+  flex: 1;
+  height: 44px;
+  border-radius: 12px;
+  background: var(--fill);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  font-size: 14px;
+  font-weight: 600;
+}

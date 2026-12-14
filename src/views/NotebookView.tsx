@@ -21,6 +21,8 @@ import {
   TextCursorInput,
   Eraser,
   Keyboard,
+  PanelBottomClose,
+  PanelBottomOpen,
 } from 'lucide-react';
 import { useLibrary } from '../store/library';
 import { useUI } from '../store/ui';
@@ -30,6 +32,7 @@ import { PdfBackground } from '../components/PdfBackground';
 import { PagePanel } from '../components/PagePanel';
 import { PageNavigator } from '../components/PageNavigator';
 import { InkToolbar } from '../components/InkToolbar';
+import { ToolbarSheet } from '../components/ToolbarSheet';
 import { SettingsSheet } from '../components/SettingsSheet';
 import { ShareExportSheet } from '../components/ShareExportSheet';
 import { AIChatSheet } from '../components/AIChatSheet';
@@ -69,7 +72,8 @@ export function NotebookView({ notebookId }: { notebookId: string }) {
   const [showShare, setShowShare] = useState(false);
   const [showChat, setShowChat] = useState(false);
   const [chatContext, setChatContext] = useState<'notebook' | 'page' | 'pdf'>('notebook');
-  const [hideBars, setHideBars] = useState(true);
+  const [hideBars, setHideBars] = useState(false);
+  const [showToolbarSheet, setShowToolbarSheet] = useState(false);
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
   const [textDraft, setTextDraft] = useState<{ page: Page; x: number; y: number; id?: string; value: string } | null>(null);
   const [titleEdit, setTitleEdit] = useState(false);
@@ -480,7 +484,11 @@ export function NotebookView({ notebookId }: { notebookId: string }) {
             onInsertImage={() => currentPage && insertImage(currentPage)}
             onInsertSticker={() => setStickerPicker(true)}
             onCameraScan={scanDocument}
-            onClose={() => setHideBars(true)}
+            tools={settings.toolbar.tools}
+            x={settings.toolbar.x}
+            y={settings.toolbar.y}
+            onMove={(x, y) => setSettings({ toolbar: { ...settings.toolbar, x, y } })}
+            onCustomize={() => setShowToolbarSheet(true)}
           />
         </>
       )}
@@ -493,6 +501,7 @@ export function NotebookView({ notebookId }: { notebookId: string }) {
       {/* Page panel / sheets */}
       <PagePanel notebookId={nb.id} pageIds={nb.pageIds} currentIndex={index} open={showPanel} onClose={() => setShowPanel(false)} onSelect={goTo} />
       <SettingsSheet open={showSettings} onClose={() => setShowSettings(false)} />
+      <ToolbarSheet open={showToolbarSheet} onClose={() => setShowToolbarSheet(false)} />
       <ShareExportSheet open={showShare} onClose={() => setShowShare(false)} notebookId={nb.id} />
       <AIChatSheet
         open={showChat}
@@ -757,7 +766,7 @@ export function NotebookView({ notebookId }: { notebookId: string }) {
           <Mic size={18} />
         </button>
         <button className={styles.railBtn} onClick={() => setHideBars(!hideBars)} aria-label="Alternar barras">
-          {hideBars ? <PenTool size={18} /> : <Eraser size={18} />}
+          {hideBars ? <PanelBottomOpen size={18} /> : <PanelBottomClose size={18} />}
         </button>
         {currentPage?.kind === 'pdf' && (
           <input

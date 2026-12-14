@@ -21,6 +21,7 @@ import {
 import { useLibrary, pdfBlobs, sortedNotebooks } from '../store/library';
 import { useUI } from '../store/ui';
 import { Cover, coverBackground } from '../components/Cover';
+import { Logo } from '../components/Logo';
 import { ContextMenu } from '../components/ContextMenu';
 import { SettingsSheet } from '../components/SettingsSheet';
 import { AIChatSheet } from '../components/AIChatSheet';
@@ -151,6 +152,7 @@ export function LibraryView() {
                 </button>
               ) : (
                 <h1 className={styles.title}>
+                  <Logo size={30} className={styles.titleLogo} />
                   Cuadernos <ChevronRight size={20} className={styles.titleChevron} />
                 </h1>
               )}
