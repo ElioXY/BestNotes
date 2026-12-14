@@ -113,7 +113,7 @@ export function ToolbarSheet({ open, onClose }: { open: boolean; onClose: () => 
           className={styles.ghost}
           onClick={() => setSettings({ toolbar: { ...toolbar, x: null, y: null } })}
         >
-          <MapPin size={16} /> Centrar abajo
+          <MapPin size={16} /> Anclar arriba
         </button>
         <button className={styles.ghost} onClick={reset}>
           <RotateCcw size={16} /> Restablecer

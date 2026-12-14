@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AtSign,
+  ChevronDown,
   ChevronLeft,
   Grid3X3,
   Highlighter,
@@ -21,6 +22,7 @@ import {
   TextCursorInput,
   Eraser,
   Keyboard,
+  X,
   PanelBottomClose,
   PanelBottomOpen,
 } from 'lucide-react';
@@ -80,6 +82,7 @@ export function NotebookView({ notebookId }: { notebookId: string }) {
   const [pdfOpacity, setPdfOpacity] = useState(1);
   const [pdfPen, setPdfPen] = useState(true);
   const [search, setSearch] = useState<{ open: boolean; query: string } | null>(null);
+  const [searchTab, setSearchTab] = useState<'notes' | 'outline'>('notes');
   const [zoom, setZoom] = useState<{ open: boolean; pageId: string } | null>(null);
   const [stickerPicker, setStickerPicker] = useState(false);
   const [recording, setRecording] = useState(false);
@@ -366,19 +369,38 @@ export function NotebookView({ notebookId }: { notebookId: string }) {
               {nb.title}
             </span>
           )}
+          <button
+            className={styles.titleChevronBtn}
+            onClick={(e) => setMenu({ x: Math.max(12, e.clientX - 150), y: 58 })}
+            aria-label="Menú del cuaderno"
+          >
+            <ChevronDown size={15} />
+          </button>
+          <span className={styles.titleMeta}>
+            {pageList.length} {pageList.length === 1 ? 'página' : 'páginas'}
+          </span>
         </div>
-        <button className={styles.headBtn} onClick={() => setShowPanel(true)} aria-label="Páginas">
-          <Layers size={21} />
-        </button>
-        <button className={styles.headBtn} onClick={() => setSearch({ open: true, query: '' })} aria-label="Buscar">
-          <Search size={21} />
-        </button>
-        <button className={styles.headBtn} onClick={() => setShowShare(true)} aria-label="Compartir">
-          <Share size={20} />
-        </button>
-        <button className={styles.headBtn} onClick={(e) => setMenu({ x: e.clientX, y: e.clientY })} aria-label="Más">
-          <MoreHorizontal size={22} />
-        </button>
+        <div className={styles.headActions}>
+          <button className={styles.headBtn} onClick={() => setShowPanel(true)} aria-label="Páginas">
+            <Layers size={21} />
+          </button>
+          <button
+            className={`${styles.headBtn} ${search?.open ? styles.headBtnActive : ''}`}
+            onClick={() => {
+              setSearchTab('notes');
+              setSearch({ open: true, query: '' });
+            }}
+            aria-label="Buscar"
+          >
+            <Search size={21} />
+          </button>
+          <button className={styles.headBtn} onClick={() => setShowShare(true)} aria-label="Compartir">
+            <Share size={20} />
+          </button>
+          <button className={styles.headBtn} onClick={(e) => setMenu({ x: e.clientX, y: e.clientY })} aria-label="Más">
+            <MoreHorizontal size={22} />
+          </button>
+        </div>
       </header>
 
       {mode === 'paged' && settings.showPageNumbers && (
@@ -387,7 +409,7 @@ export function NotebookView({ notebookId }: { notebookId: string }) {
 
       <div
         ref={scrollRef}
-        className={`${styles.scroll} scroll ${mode === 'continuous' ? styles.continuous : styles.paged}`}
+        className={`${styles.scroll} scroll ${mode === 'continuous' ? styles.continuous : styles.paged} ${!hideBars ? styles.withBar : ''}`}
         onScroll={(e) => {
           if (mode !== 'continuous') return;
           const host = e.currentTarget;
@@ -414,6 +436,7 @@ export function NotebookView({ notebookId }: { notebookId: string }) {
               style={{
                 background: highlightedPaperColor,
                 visibility: showPreview ? 'visible' : 'hidden',
+                animationDelay: `${Math.min(realIndex, 6) * 45}ms`,
               }}
             >
               {showPreview ? (
@@ -641,45 +664,93 @@ export function NotebookView({ notebookId }: { notebookId: string }) {
         </div>
       </Modal>
 
-      {/* Search */}
-      <Modal open={!!search?.open} onClose={() => setSearch(null)} title="Buscar en el cuaderno">
-        <input
-          className={styles.searchInput}
-          placeholder="Palabra clave…"
-          value={search?.query ?? ''}
-          autoFocus
-          onChange={(e) => setSearch({ open: true, query: e.target.value })}
-        />
-        <div className={styles.results}>
-          {search?.query.trim()
-            ? pageList
-                .map((p, i) => ({ p, i }))
-                .filter(({ p }) => {
-                  const q = search.query.toLowerCase();
+      {/* Search — floating card, like Goodnotes */}
+      {search?.open && (
+        <>
+          <button className={styles.searchScrim} onClick={() => setSearch(null)} aria-label="Cerrar búsqueda" />
+          <aside className={styles.searchPanel}>
+            <div className={styles.searchHead}>
+              <span className={styles.searchTitle}>Buscar</span>
+              <button className={styles.searchClose} onClick={() => setSearch(null)} aria-label="Cerrar">
+                <X size={18} />
+              </button>
+            </div>
+            <div className={styles.searchField}>
+              <Search size={16} />
+              <input
+                value={search.query}
+                placeholder="Buscar en el cuaderno"
+                autoFocus
+                onChange={(e) => setSearch({ open: true, query: e.target.value })}
+              />
+              {search.query ? (
+                <button onClick={() => setSearch({ open: true, query: '' })} aria-label="Limpiar">
+                  <X size={14} />
+                </button>
+              ) : null}
+            </div>
+            <div className={styles.searchTabs}>
+              <button className={searchTab === 'notes' ? styles.searchTabActive : ''} onClick={() => setSearchTab('notes')}>
+                Notas
+              </button>
+              <button className={searchTab === 'outline' ? styles.searchTabActive : ''} onClick={() => setSearchTab('outline')}>
+                Esquema
+              </button>
+            </div>
+            <div className={styles.searchResults}>
+              {searchTab === 'notes' ? (
+                search.query.trim() ? (
+                  pageList
+                    .map((p, i) => ({ p, i }))
+                    .filter(({ p }) => {
+                      const q = search.query.toLowerCase();
+                      return pageTextOf(p).toLowerCase().includes(q) || p.stickers.some((s) => s.emoji === search.query.trim());
+                    })
+                    .slice(0, 40)
+                    .map(({ p, i }) => (
+                      <button
+                        key={p.id}
+                        className={styles.resultRow}
+                        onClick={() => {
+                          goTo(i);
+                          setSearch(null);
+                        }}
+                      >
+                        <span className={styles.resultPage}>Página {i + 1}</span>
+                        <span className={styles.resultText}>
+                          <Highlighted
+                            text={highlightSnippet(pageTextOf(p) || `Página con ${p.strokes.length} trazos`, search.query)}
+                            query={search.query}
+                          />
+                        </span>
+                      </button>
+                    ))
+                ) : (
+                  <p className={styles.searchHint}>Busca texto escrito en cualquier página, incluido el interior de tus PDF.</p>
+                )
+              ) : (
+                pageList.map((p, i) => {
+                  const first = pageTextOf(p).split('\n').find((line) => line.trim());
                   return (
-                    pageTextOf(p).toLowerCase().includes(q) ||
-                    p.stickers.some((s) => s.emoji === search.query.trim())
+                    <button
+                      key={p.id}
+                      className={styles.outlineRow}
+                      onClick={() => {
+                        goTo(i);
+                        setSearch(null);
+                      }}
+                    >
+                      <span className={styles.outlineNum}>{i + 1}</span>
+                      <span className={styles.outlineTitle}>{first?.slice(0, 56) ?? `Página ${i + 1}`}</span>
+                      <span className={styles.outlineKind}>{p.kind === 'pdf' ? 'PDF' : p.paper === 'blank' ? 'Liso' : 'Notas'}</span>
+                    </button>
                   );
                 })
-                .slice(0, 40)
-                .map(({ p, i }) => (
-                  <button
-                    key={p.id}
-                    className={styles.resultRow}
-                    onClick={() => {
-                      goTo(i);
-                      setSearch(null);
-                    }}
-                  >
-                    <span className={styles.resultPage}>Pág. {i + 1}</span>
-                    <span className={styles.resultText}>
-                      {highlightSnippet(pageTextOf(p) || `Página con ${p.strokes.length} trazos`, search.query)}
-                    </span>
-                  </button>
-                ))
-            : <p className="muted" style={{ fontSize: 13, padding: 8 }}>Busca texto escrito en cualquier página, incluido el interior de tus PDF.</p>}
-        </div>
-      </Modal>
+              )}
+            </div>
+          </aside>
+        </>
+      )}
 
       {/* Zoom (Single Page view) */}
       <Modal open={!!zoom?.open} onClose={() => setZoom(null)} fullHeight variant="sheet" title="Vista de página única">
@@ -762,7 +833,11 @@ export function NotebookView({ notebookId }: { notebookId: string }) {
 
       {/* Voice notes + Recorder FAB when AIs hidden */}
       <div className={styles.rightRail}>
-        <button className={`${styles.railBtn} ${recording ? styles.recording : ''}`} onClick={() => (recording ? stopRecording() : startRecording())}>
+        <button
+          className={`${styles.railBtn} ${recording ? styles.recording : ''}`}
+          onClick={() => (recording ? stopRecording() : startRecording())}
+          aria-label={recording ? 'Detener nota de voz' : 'Nota de voz'}
+        >
           <Mic size={18} />
         </button>
         <button className={styles.railBtn} onClick={() => setHideBars(!hideBars)} aria-label="Alternar barras">
@@ -788,6 +863,19 @@ export function NotebookView({ notebookId }: { notebookId: string }) {
         </button>
       </div>
     </div>
+  );
+}
+
+function Highlighted({ text, query }: { text: string; query: string }) {
+  const q = query.trim();
+  const i = q ? text.toLowerCase().indexOf(q.toLowerCase()) : -1;
+  if (i < 0) return <>{text}</>;
+  return (
+    <>
+      {text.slice(0, i)}
+      <mark>{text.slice(i, i + q.length)}</mark>
+      {text.slice(i + q.length)}
+    </>
   );
 }
 

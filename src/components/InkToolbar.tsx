@@ -154,6 +154,7 @@ export function InkToolbar(props: Props) {
       className={`${styles.toolbar} ${pos ? styles.floating : styles.docked} ${dragging ? styles.dragging : ''}`}
       style={pos ? { left: pos.x, top: pos.y } : undefined}
     >
+      <div className={styles.panel}>
       {props.selectionCount > 0 && (
         <div className={styles.selectionBar}>
           <span>{props.selectionCount} elementos</span>
@@ -164,7 +165,7 @@ export function InkToolbar(props: Props) {
       )}
 
       {(isPen || isHighlighter || isEraser) && (
-        <div className={styles.strip}>
+        <div className={styles.strip} key={isHighlighter ? 'highlighter' : 'pen'}>
           {(isHighlighter ? HIGHLIGHTERS : COLORS).map((c) => (
             <button
               key={c}
@@ -220,6 +221,7 @@ export function InkToolbar(props: Props) {
         <button className={styles.customize} onClick={props.onCustomize} aria-label="Personalizar barra" title="Personalizar barra">
           <SlidersHorizontal size={19} />
         </button>
+      </div>
       </div>
     </div>
   );

@@ -151,10 +151,15 @@ export function LibraryView() {
                   {currentFolder.name}
                 </button>
               ) : (
-                <h1 className={styles.title}>
-                  <Logo size={30} className={styles.titleLogo} />
-                  Cuadernos <ChevronRight size={20} className={styles.titleChevron} />
-                </h1>
+                <>
+                  <h1 className={styles.title}>
+                    <Logo size={34} className={styles.titleLogo} />
+                    Cuadernos <ChevronRight size={20} className={styles.titleChevron} />
+                  </h1>
+                  <span className={styles.subtitle}>
+                    {list.length} {list.length === 1 ? 'cuaderno' : 'cuadernos'} · {pdfCount} PDF
+                  </span>
+                </>
               )}
             </div>
             <div className={styles.headerActions}>
@@ -172,6 +177,15 @@ export function LibraryView() {
           </>
         )}
       </header>
+
+      {!searching && (
+        <div className={styles.searchPillWrap}>
+          <button className={styles.searchPill} onClick={() => setSearching(true)}>
+            <Search size={17} />
+            <span>Buscar cuadernos</span>
+          </button>
+        </div>
+      )}
 
       <div className={`${styles.scroll} scroll`}>
         {/* Folders + pinned documents */}
@@ -279,8 +293,13 @@ export function LibraryView() {
             </div>
           ) : (
             <div className={`${styles.grid} ${layout === 'compact' ? styles.compact : ''}`}>
-              {list.map((nb) => (
-                <div key={nb.id} className={styles.gridItem} onContextMenu={(e) => contextOpen(e, nb)}>
+              {list.map((nb, i) => (
+                <div
+                  key={nb.id}
+                  className={styles.gridItem}
+                  style={{ animationDelay: `${Math.min(i * 35, 280)}ms` }}
+                  onContextMenu={(e) => contextOpen(e, nb)}
+                >
                   <button className={styles.coverBtn} onClick={() => open(nb)}>
                     <Cover cover={nb.cover} title={nb.title} />
                     {nb.favorite && <span className={styles.star}>★</span>}

@@ -110,8 +110,15 @@ button {
     background-color 170ms ease,
     color 170ms ease,
     box-shadow 170ms ease,
+    filter 170ms ease,
     opacity 170ms ease;
   touch-action: manipulation;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  button:hover:not(:disabled) {
+    filter: brightness(0.97);
+  }
 }
 
 button:active:not(:disabled) {
@@ -213,5 +220,26 @@ textarea {
   to {
     opacity: 1;
     transform: scale(1);
+  }
+}
+
+@keyframes rise-in {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 1ms !important;
+    animation-iteration-count: 1 !important;
+    scroll-behavior: auto !important;
   }
 }
