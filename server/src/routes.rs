@@ -22,7 +22,7 @@ use axum::extract::{Path, Request, State};
 use axum::http::request::Parts;
 use axum::http::{header, HeaderMap, StatusCode, Uri};
 use axum::response::{IntoResponse, Response};
-use axum::routing::{any, get, post, put};
+use axum::routing::{get, post, put};
 use axum::{Json, Router};
 use serde::Deserialize;
 use serde_json::{json, Map, Value};
@@ -54,7 +54,6 @@ pub fn router(state: AppState) -> Router {
         .route("/api/push", post(push))
         .route("/api/pull", post(pull))
         .route("/api/blob/:id", put(put_blob).get(get_blob))
-        .route("/api/blob/:id", any(method_not_allowed))
         .with_state(state)
 }
 

@@ -124,7 +124,9 @@ export async function syncNow(): Promise<SyncResult> {
     const isNewRemote = remote.pdfs && remote.pdfs[pdf.id] && !state.pdfs[pdf.id];
     if (!existing || isNewRemote) {
       try {
-        const res = await fetch(`${normalizeUrl(sync.serverUrl)}/api/blob?token=${encodeURIComponent(sync.sessionToken)}&id=${encodeURIComponent(pdf.id)}`);
+        const res = await fetch(
+          `${normalizeUrl(sync.serverUrl)}/api/blob/${encodeURIComponent(pdf.id)}?token=${encodeURIComponent(sync.sessionToken)}`,
+        );
         if (res.ok) await pdfBlobs.put(pdf.id, await res.arrayBuffer());
       } catch {
         /* blob download is best effort */
@@ -149,7 +151,7 @@ export async function syncNow(): Promise<SyncResult> {
     const data = await pdfBlobs.get(pdf.id);
     if (!data) continue;
     try {
-      await fetch(`${normalizeUrl(sync.serverUrl)}/api/blob?token=${encodeURIComponent(sync.sessionToken)}&id=${encodeURIComponent(pdf.id)}`, {
+      await fetch(`${normalizeUrl(sync.serverUrl)}/api/blob/${encodeURIComponent(pdf.id)}?token=${encodeURIComponent(sync.sessionToken)}`, {
         method: 'PUT',
         body: data,
       });

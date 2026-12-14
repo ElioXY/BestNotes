@@ -15,10 +15,13 @@ entre dispositivos con un servidor propio escrito en **Rust**.
 
 ## 1. Descargar la app
 
-| Plataforma | Archivo | Dónde |
+| Plataforma | Archivo | Estado |
 | --- | --- | --- |
-| Android | `BestNotes-1.0-release.apk` | releases / carpeta `dist-apk/` |
-| iOS | `BestNotes.ipa` (sin firmar, Debug) | GitHub Actions → workflow **iOS Build** → Artifacts |
+| Android | `dist-apk/BestNotes-1.0-release.apk` (3,9 MB) | Firmado con la clave de desarrollo del repo. Instala directo. |
+| iOS | `dist-ios/BestNotes.ipa` (1,6 MB) | Sin firmar. Se firma con tu Apple ID al instalarlo. |
+
+Los dos binarios salen de la misma base de código. El `.ipa` se compila en GitHub Actions
+(workflow **iOS Build**, macOS 15) sin necesidad de un Mac.
 
 ### Instalar el APK (Android)
 
@@ -31,14 +34,17 @@ entre dispositivos con un servidor propio escrito en **Rust**.
 
 ### Instalar el IPA (iOS)
 
-El `.ipa` que genera el workflow va **sin firmar** (no hay cuenta de Apple Developer en el repo).
-Para instalarlo en un iPhone necesitas firmarlo con tu Apple ID, por ejemplo con:
+El `.ipa` va **sin firmar** (el repo no tiene cuenta de Apple Developer). iOS solo instala
+apps firmadas, así que hay que firmarlo con tu Apple ID. Opciones sin Mac:
 
-- **MobAI Builder** (el mismo repo `ios-builder`): `builder ios distribute` abre el flujo de re-firma gratuita y lo instala OTA (requiere tu Apple ID, no requiere Mac).
-- **Sideloadly** (Windows/macOS), **AltStore** o **TrollStore** (iOS 14-16 en algunos casos).
+- **Sideloadly** (Windows): arrastra `BestNotes.ipa`, entra con tu Apple ID y pulsa Start. iOS 14+.
+  El certificado gratuito dura 7 días; Sideloadly lo renueva.
+- **AltStore / SideStore**: instala el IPA por Wi-Fi y renueva la firma sola.
+- **MobAI Builder**: `builder ios distribute` hace la re-firma con tu Apple ID y lo instala OTA.
+- **TrollStore**: solo iOS 14-16 con el exploit compatible.
 
-Si algún día hay cuenta de Apple Developer, en `builder.json` se cambia a firma automática y el
-workflow produce un IPA firmado listo para TestFlight/App Store.
+Si algún día hay cuenta de Apple Developer, se añaden los secretos `IOS_*` y el workflow produce un
+IPA firmado listo para TestFlight/App Store.
 
 ---
 
@@ -108,6 +114,11 @@ builder ios distribute  # instalación OTA (firma con tu Apple ID)
 ### Sincronización
 
 1. Despliega `server/` (Docker o `cargo run --release`) — ver `server/README.md`.
+   ```bash
+   cd server && docker build -t bestnotes-server .
+   docker run -d -p 8080:8080 -v bestnotes-data:/data bestnotes-server
+   ```
+   Necesita una URL HTTPS pública (Railway, Fly.io, Render, VPS o NAS).
 2. `Ajustes → Sincronización` → URL del servidor (HTTPS), email y contraseña → **Crear cuenta**
    en el primer dispositivo y **Iniciar sesión** en el resto.
 3. La app sincroniza automáticamente cada 45 s y al volver del segundo plano.
@@ -127,7 +138,7 @@ src/
   sync/          protocolo cliente ↔ servidor Rust
 server/          backend de sincronización en Rust (axum + SQLite)
 android/         proyecto nativo (Capacitor 7)
-ios/             proyecto nativo (Capacitor 7, generado con npx cap add ios)
+ios/             proyecto nativo (Capacitor 7 + Xcode scheme compartido)
 ```
 
 - Datos locales: IndexedDB (`bestnotes.library.v1`) + Preferences para ajustes. Los PDF se guardan como blobs.
