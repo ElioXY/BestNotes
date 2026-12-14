@@ -213,13 +213,13 @@ export function InkToolbar(props: Props) {
           aria-label="Mover barra de herramientas"
           title="Arrastra para mover"
         >
-          <GripVertical size={18} />
+          <GripVertical size={16} />
         </button>
         <div className={styles.toolScroll}>
           {visibleTools.map(renderTool)}
         </div>
         <button className={styles.customize} onClick={props.onCustomize} aria-label="Personalizar barra" title="Personalizar barra">
-          <SlidersHorizontal size={19} />
+          <SlidersHorizontal size={17} />
         </button>
       </div>
       </div>

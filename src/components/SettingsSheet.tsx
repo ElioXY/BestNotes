@@ -170,7 +170,7 @@ export function SettingsSheet({ open, onClose, section: initial = 'root' }: { op
           </Group>
 
           <p className={styles.about}>
-            BestNotes 1.2 · Línea de diseño inspirada en Goodnotes, con las funciones de FreeNotes y asistente IA propio.
+            BestNotes 1.2.1 · Línea de diseño inspirada en Goodnotes, con las funciones de FreeNotes y asistente IA propio.
             {Object.keys(libStore.getState().pdfs).length} PDF sincronizables.
           </p>
         </div>

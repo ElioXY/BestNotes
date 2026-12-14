@@ -345,12 +345,19 @@ export function NotebookView({ notebookId }: { notebookId: string }) {
   };
 
   const highlightedPaperColor = BACKGROUNDS[currentPage?.background ?? 'white'];
+  const searchQuery = search?.query.trim().toLowerCase() ?? '';
+  const searchMatches = searchQuery
+    ? pageList
+        .map((p, i) => ({ p, i }))
+        .filter(({ p }) => pageTextOf(p).toLowerCase().includes(searchQuery) || p.stickers.some((s) => s.emoji === searchQuery))
+        .slice(0, 40)
+    : [];
 
   return (
     <div className={styles.root}>
       <header className={styles.header}>
         <button className={styles.backBtn} onClick={back} aria-label="Volver">
-          <ChevronLeft size={24} />
+          <ChevronLeft size={22} />
         </button>
         <div className={styles.titleArea}>
           {titleEdit ? (
@@ -374,7 +381,7 @@ export function NotebookView({ notebookId }: { notebookId: string }) {
             onClick={(e) => setMenu({ x: Math.max(12, e.clientX - 150), y: 58 })}
             aria-label="Menú del cuaderno"
           >
-            <ChevronDown size={15} />
+            <ChevronDown size={14} />
           </button>
           <span className={styles.titleMeta}>
             {pageList.length} {pageList.length === 1 ? 'página' : 'páginas'}
@@ -382,7 +389,7 @@ export function NotebookView({ notebookId }: { notebookId: string }) {
         </div>
         <div className={styles.headActions}>
           <button className={styles.headBtn} onClick={() => setShowPanel(true)} aria-label="Páginas">
-            <Layers size={21} />
+            <Layers size={19} />
           </button>
           <button
             className={`${styles.headBtn} ${search?.open ? styles.headBtnActive : ''}`}
@@ -392,13 +399,13 @@ export function NotebookView({ notebookId }: { notebookId: string }) {
             }}
             aria-label="Buscar"
           >
-            <Search size={21} />
+            <Search size={19} />
           </button>
           <button className={styles.headBtn} onClick={() => setShowShare(true)} aria-label="Compartir">
-            <Share size={20} />
+            <Share size={18} />
           </button>
           <button className={styles.headBtn} onClick={(e) => setMenu({ x: e.clientX, y: e.clientY })} aria-label="Más">
-            <MoreHorizontal size={22} />
+            <MoreHorizontal size={20} />
           </button>
         </div>
       </header>
@@ -700,31 +707,31 @@ export function NotebookView({ notebookId }: { notebookId: string }) {
             <div className={styles.searchResults}>
               {searchTab === 'notes' ? (
                 search.query.trim() ? (
-                  pageList
-                    .map((p, i) => ({ p, i }))
-                    .filter(({ p }) => {
-                      const q = search.query.toLowerCase();
-                      return pageTextOf(p).toLowerCase().includes(q) || p.stickers.some((s) => s.emoji === search.query.trim());
-                    })
-                    .slice(0, 40)
-                    .map(({ p, i }) => (
-                      <button
-                        key={p.id}
-                        className={styles.resultRow}
-                        onClick={() => {
-                          goTo(i);
-                          setSearch(null);
-                        }}
-                      >
-                        <span className={styles.resultPage}>Página {i + 1}</span>
-                        <span className={styles.resultText}>
-                          <Highlighted
-                            text={highlightSnippet(pageTextOf(p) || `Página con ${p.strokes.length} trazos`, search.query)}
-                            query={search.query}
-                          />
-                        </span>
-                      </button>
-                    ))
+                  searchMatches.length ? (
+                    <>
+                      <div className={styles.searchSection}>Páginas</div>
+                      {searchMatches.map(({ p, i }) => (
+                        <button
+                          key={p.id}
+                          className={styles.resultRow}
+                          onClick={() => {
+                            goTo(i);
+                            setSearch(null);
+                          }}
+                        >
+                          <span className={styles.resultPage}>Página {i + 1}</span>
+                          <span className={styles.resultText}>
+                            <Highlighted
+                              text={highlightSnippet(pageTextOf(p) || `Página con ${p.strokes.length} trazos`, search.query)}
+                              query={search.query}
+                            />
+                          </span>
+                        </button>
+                      ))}
+                    </>
+                  ) : (
+                    <p className={styles.searchHint}>Sin resultados para «{search.query.trim()}».</p>
+                  )
                 ) : (
                   <p className={styles.searchHint}>Busca texto escrito en cualquier página, incluido el interior de tus PDF.</p>
                 )
