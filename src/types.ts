@@ -64,6 +64,16 @@ export interface StickerItem {
   size: number;
 }
 
+/** One undoable stroke action, saved with the page. */
+export interface StrokeHistoryEntry {
+  /** Strokes added by the action. */
+  add?: InkStroke[];
+  /** Strokes removed by the action, with their original index. */
+  remove?: { stroke: InkStroke; index: number }[];
+  /** Strokes moved by the action, with their points before and after. */
+  move?: { id: ID; before: Point[]; after: Point[] }[];
+}
+
 /** A page is either a vector "notes" page or a page that carries a PDF background. */
 export interface Page {
   id: ID;
@@ -75,6 +85,10 @@ export interface Page {
   texts: TextItem[];
   images: ImageItem[];
   stickers: StickerItem[];
+  /** Undo stack for strokes, saved with the page. */
+  history?: StrokeHistoryEntry[];
+  /** Redo stack for strokes, saved with the page. */
+  future?: StrokeHistoryEntry[];
   typed?: string;
   /** PDF attachment id for pdf pages. */
   pdfId?: ID;

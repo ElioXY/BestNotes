@@ -82,14 +82,19 @@ export class InkEngine {
     const strokesChanged = page.strokes !== prev.strokes;
     const objectsChanged = page.texts !== prev.texts || page.images !== prev.images || page.stickers !== prev.stickers;
     // Our own commit already painted the stroke; the parent page carries the same ink.
+    // Reference equality also catches undo/redo, which keeps the count but changes points.
     const strokesEquivalent =
       strokesChanged &&
       page.strokes.length === prev.strokes.length &&
-      page.strokes[page.strokes.length - 1]?.id === prev.strokes[prev.strokes.length - 1]?.id;
+      page.strokes.every((s, i) => s === prev.strokes[i]);
     this.page = page;
     if (patch === 'none') return;
     if (patch === 'full' || paperChanged) this.paperDirty = true;
     if (strokesChanged && !strokesEquivalent) {
+      // Undo, redo or a sync update: the old selection no longer matches the ink.
+      this.selectionRect = null;
+      this.selectedStrokeIds = [];
+      this.onSelection?.(null, []);
       this.rebuildTiles();
       if (paperChanged) this.repaint();
       return;

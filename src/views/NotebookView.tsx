@@ -42,7 +42,8 @@ import { aiEditNotes, aiTranslateNotes, aiSummarizeNotes } from '../ai/actions';
 import { circleStroke, arrowStroke, lineStroke } from '../pdf/shapes';
 import { haptic } from '../native/shell';
 import { PAPER_LABELS, BACKGROUNDS, drawPaper } from '../ink/paper';
-import type { PaperStyle, Page, Tool } from '../types';
+import { applyRedo, applyUndo, HISTORY_LIMIT } from '../ink/history';
+import type { InkStroke, PaperStyle, Page, StrokeHistoryEntry, Tool } from '../types';
 import styles from './NotebookView.module.css';
 
 type ScrollMode = 'continuous' | 'paged';
@@ -154,18 +155,69 @@ export function NotebookView({ notebookId }: { notebookId: string }) {
     haptic('light');
   };
 
-  const commit = (page: Page, patch: { addStrokes?: any[]; removeStrokeIds?: string[]; strokes?: any[] }) => {
+  const commit = (page: Page, patch: { addStrokes?: InkStroke[]; removeStrokeIds?: string[]; strokes?: InkStroke[] }) => {
     const base = useLibrary.getState().pages[page.id];
     if (!base) return;
     let strokes = base.strokes;
-    if (patch.strokes) strokes = patch.strokes;
-    else if (patch.removeStrokeIds) {
-      const set = new Set(patch.removeStrokeIds);
-      strokes = strokes.filter((s) => !set.has(s.id));
-    } else if (patch.addStrokes) strokes = [...strokes, ...patch.addStrokes];
-    updatePage({ ...base, strokes });
+    let entry: StrokeHistoryEntry | null = null;
+    if (patch.addStrokes?.length) {
+      strokes = [...base.strokes, ...patch.addStrokes];
+      entry = { add: patch.addStrokes };
+    } else if (patch.removeStrokeIds?.length) {
+      const ids = new Set(patch.removeStrokeIds);
+      const removed = base.strokes
+        .map((stroke, index) => ({ stroke, index }))
+        .filter((item) => ids.has(item.stroke.id));
+      strokes = base.strokes.filter((s) => !ids.has(s.id));
+      if (removed.length) entry = { remove: removed };
+    } else if (patch.strokes) {
+      const before = new Map(base.strokes.map((s) => [s.id, s.points]));
+      const moved = patch.strokes
+        .filter((s) => before.has(s.id) && before.get(s.id) !== s.points)
+        .map((s) => ({ id: s.id, before: before.get(s.id)!, after: s.points }));
+      strokes = patch.strokes;
+      if (moved.length) entry = { move: moved };
+    }
+    const history = entry ? [...(base.history ?? []), entry].slice(-HISTORY_LIMIT) : base.history;
+    const future = entry ? [] : base.future;
+    updatePage({ ...base, strokes, history, future });
     useUI.getState().markDirty();
   };
+
+  const undoStroke = () => {
+    if (!currentPage) return;
+    const base = useLibrary.getState().pages[currentPage.id];
+    const history = base?.history ?? [];
+    const entry = history[history.length - 1];
+    if (!base || !entry) return;
+    updatePage({
+      ...base,
+      strokes: applyUndo(base.strokes, entry),
+      history: history.slice(0, -1),
+      future: [...(base.future ?? []), entry],
+    });
+    useUI.getState().markDirty();
+    haptic('light');
+  };
+
+  const redoStroke = () => {
+    if (!currentPage) return;
+    const base = useLibrary.getState().pages[currentPage.id];
+    const future = base?.future ?? [];
+    const entry = future[future.length - 1];
+    if (!base || !entry) return;
+    updatePage({
+      ...base,
+      strokes: applyRedo(base.strokes, entry),
+      history: [...(base.history ?? []), entry].slice(-HISTORY_LIMIT),
+      future: future.slice(0, -1),
+    });
+    useUI.getState().markDirty();
+    haptic('light');
+  };
+
+  const canUndo = (currentPage?.history?.length ?? 0) > 0;
+  const canRedo = (currentPage?.future?.length ?? 0) > 0;
 
   const exportCurrentPage = async (page: Page) => {
     const handle = inkRefs.current[page.id];
@@ -525,6 +577,10 @@ export function NotebookView({ notebookId }: { notebookId: string }) {
             y={settings.toolbar.y}
             onMove={(x, y) => setSettings({ toolbar: { ...settings.toolbar, x, y } })}
             onCustomize={() => setShowToolbarSheet(true)}
+            canUndo={canUndo}
+            canRedo={canRedo}
+            onUndo={undoStroke}
+            onRedo={redoStroke}
             recording={recording}
             onRecord={() => (recording ? stopRecording() : startRecording())}
             onAskAI={() => runAi('ask')}

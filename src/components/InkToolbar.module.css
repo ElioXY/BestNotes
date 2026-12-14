@@ -166,6 +166,23 @@
   background: var(--fill);
 }
 
+.history {
+  display: flex;
+  align-items: center;
+  flex: none;
+  padding-right: 2px;
+  margin-right: 2px;
+  border-right: 0.5px solid var(--separator);
+}
+
+.history .action {
+  width: 30px;
+}
+
+.action:disabled {
+  opacity: 0.3;
+}
+
 .toolScroll {
   display: flex;
   align-items: center;

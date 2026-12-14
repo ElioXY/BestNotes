@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
-import { GripVertical, Mic, SlidersHorizontal, Sparkles } from 'lucide-react';
+import { GripVertical, Mic, Redo2, SlidersHorizontal, Sparkles, Undo2 } from 'lucide-react';
 import { HIGHLIGHTERS, PALETTE, type Tool, type ToolbarToolId } from '../types';
 import { TOOL_META } from './toolbarTools';
 import styles from './InkToolbar.module.css';
@@ -27,6 +27,10 @@ interface Props {
   onDeleteSelection: () => void;
   onMove: (x: number, y: number) => void;
   onCustomize: () => void;
+  canUndo: boolean;
+  canRedo: boolean;
+  onUndo: () => void;
+  onRedo: () => void;
   recording: boolean;
   onRecord: () => void;
   onAskAI: () => void;
@@ -234,6 +238,26 @@ export function InkToolbar(props: Props) {
         >
           <GripVertical size={16} />
         </button>
+        <div className={styles.history}>
+          <button
+            className={styles.action}
+            onClick={props.onUndo}
+            disabled={!props.canUndo}
+            aria-label="Deshacer"
+            title="Deshacer"
+          >
+            <Undo2 size={17} />
+          </button>
+          <button
+            className={styles.action}
+            onClick={props.onRedo}
+            disabled={!props.canRedo}
+            aria-label="Rehacer"
+            title="Rehacer"
+          >
+            <Redo2 size={17} />
+          </button>
+        </div>
         <div className={styles.toolScroll}>
           {visibleTools.map(renderTool)}
         </div>
