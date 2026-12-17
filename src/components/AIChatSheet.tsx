@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArrowUp, BookOpen, Copy, KeyRound, Loader2, Plus, Sparkles, Square, Trash2, X } from 'lucide-react';
+import { ArrowUp, BookOpen, Copy, FileText, HelpCircle, KeyRound, Languages, ListChecks, Loader2, Plus, Sparkles, Square, Trash2, X } from 'lucide-react';
 import { Modal } from './Modal';
 import { Markdown } from './Markdown';
 import { chat, defaultSystemPrompt, type ChatMessage } from '../ai/client';
@@ -20,10 +20,10 @@ interface Props {
 }
 
 const QUICK_PROMPTS = [
-  { icon: '✍️', label: 'Resume estas notas', prompt: 'Resume de forma clara y estructurada el contenido de mis notas.' },
-  { icon: '🗂️', label: 'Organiza en viñetas', prompt: 'Organiza el contenido en una lista de viñetas con títulos y puntos clave.' },
-  { icon: '❓', label: 'Crea preguntas de estudio', prompt: 'Genera 10 preguntas de estudio con sus respuestas breves a partir del contenido.' },
-  { icon: '🌐', label: 'Traduce al inglés', prompt: 'Traduce el contenido al inglés manteniendo el formato.' },
+  { icon: <FileText size={14} aria-hidden="true" />, label: 'Resume estas notas', prompt: 'Resume de forma clara y estructurada el contenido de mis notas.' },
+  { icon: <ListChecks size={14} aria-hidden="true" />, label: 'Organiza en viñetas', prompt: 'Organiza el contenido en una lista de viñetas con títulos y puntos clave.' },
+  { icon: <HelpCircle size={14} aria-hidden="true" />, label: 'Crea preguntas de estudio', prompt: 'Genera 10 preguntas de estudio con sus respuestas breves a partir del contenido.' },
+  { icon: <Languages size={14} aria-hidden="true" />, label: 'Traduce al inglés', prompt: 'Traduce el contenido al inglés manteniendo el formato.' },
 ];
 
 export function AIChatSheet({ open, onClose, notebookId, pdfId, pageText, mode = 'chat' }: Props) {
@@ -202,14 +202,14 @@ export function AIChatSheet({ open, onClose, notebookId, pdfId, pageText, mode =
               <div className={styles.quick}>
                 {QUICK_PROMPTS.map((q) => (
                   <button key={q.label} className={styles.quickChip} onClick={() => void send(q.prompt)}>
-                    <span>{q.icon}</span> {q.label}
+                    <span className={styles.quickIcon}>{q.icon}</span> {q.label}
                   </button>
                 ))}
                 {notebookId && (
                   <button
                     className={styles.quickChip}
                     onClick={() => setAttachNotes(!attachNotes)}
-                    style={{ borderColor: attachNotes ? '#007aff' : undefined }}
+                    style={{ borderColor: attachNotes ? 'var(--accent)' : undefined }}
                   >
                     <BookOpen size={14} /> {attachNotes ? 'Contexto de notas ON' : 'Contexto de notas OFF'}
                   </button>

@@ -21,6 +21,7 @@ export function PageNavigator({
         <ChevronLeft size={17} />
       </button>
       <button
+        key={`${index + 1}/${total}`}
         className={styles.counter}
         onClick={() => {
           if (!onJump) return;

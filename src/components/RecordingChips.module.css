@@ -1,0 +1,200 @@
+@keyframes chip-in {
+  from {
+    opacity: 0;
+    translate: 0 14px;
+    scale: 0.92;
+  }
+  to {
+    opacity: 1;
+    translate: 0 0;
+    scale: 1;
+  }
+}
+
+@keyframes rec-bar {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.7;
+  }
+}
+
+.chips {
+  position: absolute;
+  bottom: 32px;
+  left: 8px;
+  z-index: 4;
+  display: flex;
+  flex-direction: column-reverse;
+  gap: 6px;
+  max-width: min(248px, 72%);
+  pointer-events: none;
+}
+
+.chip {
+  animation: chip-in 320ms var(--ease-spring) both;
+  transition:
+    translate 160ms var(--ease-out),
+    box-shadow 180ms ease;
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 44px;
+  padding: 5px 5px 5px 6px;
+  border-radius: 13px;
+  background: color-mix(in srgb, var(--bg-elevated) 93%, transparent);
+  color: var(--label);
+  box-shadow:
+    0 0 0 0.5px var(--separator),
+    0 4px 14px rgba(20, 30, 50, 0.16);
+  backdrop-filter: blur(8px);
+}
+
+.chip:nth-child(2) {
+  animation-delay: 50ms;
+}
+.chip:nth-child(3) {
+  animation-delay: 100ms;
+}
+.chip:nth-child(n + 4) {
+  animation-delay: 150ms;
+}
+
+.chipPlaying {
+  box-shadow:
+    0 0 0 1.5px color-mix(in srgb, var(--accent) 55%, transparent),
+    0 4px 14px rgba(20, 30, 50, 0.18);
+}
+
+.playBtn {
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--accent);
+  color: #fffdf9;
+}
+
+.chip:hover {
+  translate: 0 -2px;
+}
+
+.progress span {
+  animation: rec-bar 1.8s ease-in-out infinite;
+}
+
+.deleteBtn svg {
+  transition: rotate 180ms var(--ease-out);
+}
+
+.deleteBtn:hover svg {
+  rotate: 12deg;
+}
+
+.playBtn:hover,
+.playBtn:active {
+  filter: brightness(1.06);
+}
+
+.meta {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.title {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  font-size: 11.5px;
+  font-weight: 700;
+  line-height: 1.25;
+  color: var(--label);
+}
+
+.title svg {
+  flex: none;
+  color: var(--accent);
+}
+
+.title span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sub {
+  font-size: 10.5px;
+  line-height: 1.25;
+  color: var(--label-secondary);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.progress {
+  display: block;
+  margin-top: 3px;
+  height: 3px;
+  border-radius: 999px;
+  background: var(--fill-strong);
+  overflow: hidden;
+}
+
+.progress span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--accent);
+  transition: width 200ms linear;
+}
+
+.deleteBtn {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  border-radius: 9px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--label-secondary);
+}
+
+.deleteBtn:hover,
+.deleteBtn:active {
+  background: color-mix(in srgb, #d92d20 10%, transparent);
+  color: #b42318;
+}
+
+@media (max-width: 759px) {
+  .chips {
+    bottom: 28px;
+    left: 6px;
+    max-width: min(210px, 66%);
+  }
+
+  .chip {
+    min-height: 46px;
+    padding: 5px 4px 5px 5px;
+  }
+
+  .playBtn {
+    width: 34px;
+    height: 34px;
+  }
+
+  .deleteBtn {
+    width: 32px;
+    height: 32px;
+  }
+}

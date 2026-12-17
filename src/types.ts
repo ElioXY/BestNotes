@@ -1,17 +1,26 @@
 export type ID = string;
 
 export type PenType = 'pen' | 'highlighter' | 'tape' | 'eraser';
-export type Tool = PenType | 'select' | 'text' | 'lasso' | 'image';
+export type Tool = PenType | 'select' | 'text' | 'lasso' | 'image' | 'laser';
 
-/** Tools that can live in the floating toolbar. */
-export type ToolbarToolId = 'pen' | 'highlighter' | 'eraser' | 'lasso' | 'select' | 'tape' | 'text' | 'image' | 'sticker' | 'camera';
+/** Tools that can live in the toolbar. */
+export type ToolbarToolId =
+  | 'pen'
+  | 'highlighter'
+  | 'eraser'
+  | 'laser'
+  | 'ruler'
+  | 'lasso'
+  | 'select'
+  | 'tape'
+  | 'text'
+  | 'image'
+  | 'sticker'
+  | 'camera';
 
 export interface ToolbarSettings {
   /** Visible tools, in display order. */
   tools: ToolbarToolId[];
-  /** Floating position in CSS pixels; null docks the bar at the bottom center. */
-  x: number | null;
-  y: number | null;
 }
 
 export interface Point {
@@ -64,6 +73,17 @@ export interface StickerItem {
   size: number;
 }
 
+/** Audio recording saved with a page (for example a recorded class). */
+export interface AudioRecording {
+  id: ID;
+  title: string;
+  /** Data URL with the recorded audio. */
+  dataUrl: string;
+  /** Length in seconds. */
+  duration: number;
+  createdAt: number;
+}
+
 /** One undoable stroke action, saved with the page. */
 export interface StrokeHistoryEntry {
   /** Strokes added by the action. */
@@ -85,6 +105,8 @@ export interface Page {
   texts: TextItem[];
   images: ImageItem[];
   stickers: StickerItem[];
+  /** Class recordings attached to this page. */
+  recordings?: AudioRecording[];
   /** Undo stack for strokes, saved with the page. */
   history?: StrokeHistoryEntry[];
   /** Redo stack for strokes, saved with the page. */
@@ -171,10 +193,16 @@ export interface Settings {
   autoAdvance: boolean;
   scrollDirection: 'vertical' | 'horizontal';
   showPageNumbers: boolean;
+  shapeRecognition: boolean;
   enableTape: boolean;
   enableLasso: boolean;
   handwritingFont: 'system' | 'hand' | 'serif' | 'mono';
   toolbar: ToolbarSettings;
+  /** Custom colors saved by the user, kept per drawing tool. */
+  customColors: {
+    pen: string[];
+    highlighter: string[];
+  };
   ai: {
     provider: AIProvider;
     apiKey: string;
@@ -202,7 +230,7 @@ export interface SyncSettings {
 
 export const DEFAULT_SETTINGS: Settings = {
   theme: 'system',
-  penColor: '#1C1C1E',
+  penColor: '#241C14',
   penWidth: 2.4,
   highlighterColor: '#FFE45C',
   highlighterWidth: 18,
@@ -215,13 +243,16 @@ export const DEFAULT_SETTINGS: Settings = {
   autoAdvance: false,
   scrollDirection: 'vertical',
   showPageNumbers: true,
+  shapeRecognition: true,
   enableTape: true,
   enableLasso: true,
   handwritingFont: 'hand',
   toolbar: {
-    tools: ['pen', 'highlighter', 'eraser', 'lasso', 'select', 'tape', 'text', 'image', 'sticker', 'camera'],
-    x: null,
-    y: null,
+    tools: ['pen', 'highlighter', 'eraser', 'laser', 'ruler', 'text', 'lasso', 'select', 'tape', 'image', 'sticker', 'camera'],
+  },
+  customColors: {
+    pen: [],
+    highlighter: [],
   },
   ai: {
     provider: 'openai',
@@ -274,4 +305,6 @@ export const COVER_COLORS = [
   '#1C1C1E',
   '#8E8E93',
   '#F5D0C5',
+  '#2F5DA8',
+  '#5856D6',
 ];

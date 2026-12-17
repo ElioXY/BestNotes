@@ -1,8 +1,8 @@
-import { useMemo, useRef, useState, useEffect } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import {
   BookOpen,
+  Check,
   ChevronLeft,
-  ChevronRight,
   Cloud,
   Download,
   FileUp,
@@ -10,15 +10,16 @@ import {
   FolderPlus,
   Grid2X2,
   LayoutGrid,
+  List,
   MoreHorizontal,
   Search,
   Settings as SettingsIcon,
   Sparkles,
   SquarePen,
-  ZoomIn,
+  Star,
   X,
 } from 'lucide-react';
-import { useLibrary, pdfBlobs, sortedNotebooks } from '../store/library';
+import { useLibrary, sortedNotebooks } from '../store/library';
 import { useUI } from '../store/ui';
 import { Cover, coverBackground } from '../components/Cover';
 import { Logo } from '../components/Logo';
@@ -26,16 +27,28 @@ import { ContextMenu } from '../components/ContextMenu';
 import { SettingsSheet } from '../components/SettingsSheet';
 import { AIChatSheet } from '../components/AIChatSheet';
 import { NewNotebookSheet } from '../components/NewNotebookSheet';
+import { StudyAgenda } from '../components/StudyAgenda';
+import { FocusTimer } from '../components/FocusTimer';
+import { Modal } from '../components/Modal';
 import { importPdfAsNotebook, pickFiles } from '../pdf/import';
 import { syncNow } from '../sync/engine';
 import { haptic } from '../native/shell';
+import { createNotebookFromTemplate } from '../study/actions';
+import { TEMPLATES, formatToday, greetingFor, type StudentTemplate } from '../study/model';
 import type { Notebook } from '../types';
 import styles from './LibraryView.module.css';
 
 type Layout = 'grid' | 'compact' | 'list';
 
+const normalize = (s: string) =>
+  s
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase();
+
 export function LibraryView() {
   const notebooks = useLibrary((s) => s.notebooks);
+  const pages = useLibrary((s) => s.pages);
   const folders = useLibrary((s) => s.folders);
   const createFolder = useLibrary((s) => s.createFolder);
   const toggleFavorite = useLibrary((s) => s.toggleFavorite);
@@ -50,39 +63,72 @@ export function LibraryView() {
   const sync = useUI((s) => s.settings.sync);
 
   const [layout, setLayout] = useState<Layout>('grid');
-  const [searching, setSearching] = useState(false);
   const [query, setQuery] = useState('');
   const [folderId, setFolderId] = useState<string | null>(null);
-  const [menu, setMenu] = useState<{ x: number; y: number; nb: Notebook | null; folder?: string | null } | null>(null);
+  const [menu, setMenu] = useState<{ x: number; y: number; nb: Notebook | null } | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<Notebook | null>(null);
   const [showSettings, setShowSettings] = useState(false);
   const [showChat, setShowChat] = useState(false);
   const [showNew, setShowNew] = useState(false);
   const [renaming, setRenaming] = useState<{ id: string; value: string } | null>(null);
   const [syncing, setSyncing] = useState(false);
+  const [folderOpen, setFolderOpen] = useState(false);
+  const [folderName, setFolderName] = useState('');
+  const [moveTarget, setMoveTarget] = useState<Notebook | null>(null);
   const searchRef = useRef<HTMLInputElement>(null);
 
-  useEffect(() => {
-    if (searching) searchRef.current?.focus();
-  }, [searching]);
+  const now = Date.now();
 
   const list = useMemo(() => {
     let items = sortedNotebooks(notebooks);
     if (folderId) items = items.filter((n) => n.folderId === folderId);
-    if (query.trim()) {
-      const q = query.trim().toLowerCase();
-      items = items.filter((n) => n.title.toLowerCase().includes(q));
-    }
+    const q = normalize(query.trim());
+    if (q) items = items.filter((n) => normalize(n.title).includes(q));
     return items;
   }, [notebooks, folderId, query]);
 
   const subFolders = useMemo(() => Object.values(folders).filter((f) => f.parentId === folderId), [folders, folderId]);
   const currentFolder = folderId ? folders[folderId] : null;
+  const pdfCount = Object.keys(pdfs).length;
+  const searching = query.trim().length > 0;
+
+  const pdfItems = useMemo(() => {
+    return Object.values(pdfs)
+      .slice()
+      .sort((a, b) => b.updatedAt - a.updatedAt)
+      .map((pdf) => ({
+        pdf,
+        nb: Object.values(notebooks).find((n) => n.pageIds.some((pid) => pages[pid]?.pdfId === pdf.id)) ?? null,
+      }));
+  }, [pdfs, notebooks, pages]);
 
   const open = (nb: Notebook) => {
     haptic('light');
     openNotebook(nb.id);
     navigate({ name: 'notebook', notebookId: nb.id, pageId: nb.pageIds[0] });
+  };
+
+  const quickStart = (tpl: StudentTemplate) => {
+    const nb = createNotebookFromTemplate(tpl.id, { folderId });
+    if (!nb) return;
+    haptic('light');
+    toast(`Plantilla «${tpl.name}» lista`, 'success');
+    openNotebook(nb.id);
+    navigate({ name: 'notebook', notebookId: nb.id, pageId: nb.pageIds[0] });
+  };
+
+  const openFolderModal = () => {
+    setFolderName('');
+    setFolderOpen(true);
+  };
+
+  const submitFolder = () => {
+    const name = folderName.trim();
+    if (!name) return;
+    createFolder(name, folderId);
+    setFolderOpen(false);
+    setFolderName('');
+    toast('Carpeta creada', 'success');
   };
 
   const importPdf = async () => {
@@ -115,253 +161,289 @@ export function LibraryView() {
     }
   };
 
-  const pdfCount = Object.keys(pdfs).length;
-  void pdfBlobs;
+  const contextOpen = (e: React.MouseEvent, nb: Notebook) => {
+    e.preventDefault();
+    setMenu({ x: e.clientX, y: e.clientY, nb });
+  };
+
+  const renameField = (nb: Notebook) => (
+    <input
+      className={styles.renameInput}
+      value={renaming?.value ?? ''}
+      autoFocus
+      aria-label="Nuevo nombre del cuaderno"
+      onClick={(e) => e.stopPropagation()}
+      onChange={(e) => setRenaming({ id: nb.id, value: e.target.value })}
+      onBlur={() => {
+        if (renaming?.value.trim()) updateNotebook(nb.id, { title: renaming.value.trim() });
+        setRenaming(null);
+      }}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
+        if (e.key === 'Escape') setRenaming(null);
+      }}
+    />
+  );
 
   return (
     <div className={styles.root}>
-      <header className={styles.header}>
-        {searching ? (
-          <div className={styles.searchBar}>
-            <Search size={18} className={styles.searchIcon} />
+      <div className={styles.container}>
+        <header className={styles.header}>
+          <div className={styles.brand}>
+            <Logo size={42} className={styles.logo} />
+            <div className={styles.titleBlock}>
+              {currentFolder ? (
+                <button className={styles.folderTitle} onClick={() => setFolderId(currentFolder.parentId)}>
+                  <ChevronLeft size={20} aria-hidden="true" />
+                  {currentFolder.name}
+                </button>
+              ) : (
+                <>
+                  <h1 className={styles.title}>Cuadernos</h1>
+                  <p className={styles.greeting}>
+                    <span className={styles.handGreeting}>{greetingFor(now)}</span>
+                    <span className={styles.date}> · {formatToday(now)}</span>
+                  </p>
+                </>
+              )}
+            </div>
+          </div>
+          <div className={styles.headerActions}>
+            <button className={styles.iconBtn} aria-label="Sincronizar" title="Sincronizar" onClick={runSync} disabled={syncing}>
+              <Cloud size={20} className={syncing ? styles.spin : undefined} aria-hidden="true" />
+              {sync.enabled && <span className={styles.syncDot} />}
+            </button>
+            <button className={styles.iconBtn} aria-label="Chat con IA" title="Chat con IA" onClick={() => setShowChat(true)}>
+              <Sparkles size={20} aria-hidden="true" />
+            </button>
+            <button className={styles.iconBtn} aria-label="Ajustes" title="Ajustes" onClick={() => setShowSettings(true)}>
+              <SettingsIcon size={20} aria-hidden="true" />
+            </button>
+            <button className={styles.newBtn} onClick={() => setShowNew(true)}>
+              <SquarePen size={17} aria-hidden="true" />
+              <span>Nuevo cuaderno</span>
+            </button>
+          </div>
+        </header>
+
+        <div className={styles.searchWrap}>
+          <div className={styles.searchField}>
+            <Search size={18} className={styles.searchIcon} aria-hidden="true" />
             <input
               ref={searchRef}
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Buscar cuadernos"
               className={styles.searchInput}
+              aria-label="Buscar cuadernos"
               autoCapitalize="none"
             />
-            <button
-              className={styles.searchCancel}
-              onClick={() => {
-                setQuery('');
-                setSearching(false);
-              }}
-            >
-              Cancelar
-            </button>
+            {query && (
+              <button className={styles.searchClear} onClick={() => setQuery('')} aria-label="Limpiar búsqueda">
+                <X size={15} aria-hidden="true" />
+              </button>
+            )}
           </div>
-        ) : (
-          <>
-            <div className={styles.titleBlock}>
-              {currentFolder ? (
-                <button className={styles.folderTitle} onClick={() => setFolderId(currentFolder.parentId)}>
-                  <ChevronLeft size={20} style={{ marginLeft: -6 }} />
-                  {currentFolder.name}
-                </button>
-              ) : (
-                <>
-                  <h1 className={styles.title}>
-                    <Logo size={34} className={styles.titleLogo} />
-                    Cuadernos <ChevronRight size={20} className={styles.titleChevron} />
-                  </h1>
-                  <span className={styles.subtitle}>
-                    {list.length} {list.length === 1 ? 'cuaderno' : 'cuadernos'} · {pdfCount} PDF
-                  </span>
-                </>
-              )}
-            </div>
-            <div className={styles.headerActions}>
-              <button className={styles.iconBtn} aria-label="Sincronizar" onClick={runSync} disabled={syncing}>
-                <Cloud size={21} className={syncing ? styles.spin : undefined} />
-                {sync.enabled && <span className={styles.syncDot} />}
-              </button>
-              <button className={styles.iconBtn} aria-label="Buscar" onClick={() => setSearching(true)}>
-                <Search size={21} />
-              </button>
-              <button className={styles.iconBtn} aria-label="Ajustes" onClick={() => setShowSettings(true)}>
-                <SettingsIcon size={21} />
-              </button>
-            </div>
-          </>
-        )}
-      </header>
-
-      {!searching && (
-        <div className={styles.searchPillWrap}>
-          <button className={styles.searchPill} onClick={() => setSearching(true)}>
-            <Search size={17} />
-            <span>Buscar cuadernos</span>
-          </button>
+          {!currentFolder && (
+            <span className={styles.totals}>
+              {Object.keys(notebooks).length} {Object.keys(notebooks).length === 1 ? 'cuaderno' : 'cuadernos'} · {pdfCount} PDF
+            </span>
+          )}
         </div>
-      )}
 
-      <div className={`${styles.scroll} scroll`}>
-        {/* Folders + pinned documents */}
-        {(subFolders.length > 0 || (!folderId && folders[Object.keys(folders)[0] ?? ''])) && (
-          <section className={styles.folderRow}>
-            {subFolders.map((f) => (
-              <button key={f.id} className={styles.folderChip} onClick={() => setFolderId(f.id)}>
-                <Folder size={18} fill="currentColor" className={styles.folderIcon} />
-                <span>{f.name}</span>
-              </button>
-            ))}
-          </section>
-        )}
+        <div className={`${styles.scroll} scroll`}>
+          <div className={styles.contentGrid}>
+            {!folderId && !searching && (
+              <section className={styles.quickSection} aria-labelledby="quick-title">
+                <div className={styles.sectionHead}>
+                  <div>
+                    <h2 id="quick-title">Empieza con una plantilla</h2>
+                    <p className={styles.sectionHint}>Apuntes listos para clase, exámenes y repaso.</p>
+                  </div>
+                </div>
+                <div className={styles.templateRow}>
+                  {TEMPLATES.filter((t) => t.quickStart).map((tpl) => (
+                    <button key={tpl.id} type="button" className={styles.templateCard} onClick={() => quickStart(tpl)}>
+                      <span className={styles.templateThumb}>
+                        <span className={styles.templateCover} style={coverBackground(tpl.cover)} />
+                        <span className={styles.templatePage} data-paper={tpl.paper} />
+                      </span>
+                      <span className={styles.templateMeta}>
+                        <span className={styles.templateName}>{tpl.name}</span>
+                        <span className={styles.templateDesc}>{tpl.tagline}</span>
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              </section>
+            )}
 
-        {!folderId && (
-          <section className={styles.docRow}>
-            <div className={styles.sectionHead}>
-              <h2>Mis documentos</h2>
-              {pdfCount > 0 && <span className="muted">{pdfCount}</span>}
-            </div>
-            <div className={styles.docCards}>
-              <button className={styles.docCard} onClick={importPdf}>
-                <FileUp size={22} />
-                <span>Importar PDF</span>
-              </button>
-              {Object.values(pdfs)
-                .slice(-3)
-                .reverse()
-                .map((pdf) => {
-                  const nb = Object.values(notebooks).find((n) => n.pageIds.some((pid) => useLibrary.getState().pages[pid]?.pdfId === pdf.id));
-                  return (
+            {!searching && (!folderId || pdfItems.length > 0) && (
+              <section className={styles.docSection} aria-labelledby="docs-title">
+                <div className={styles.sectionHead}>
+                  <div>
+                    <h2 id="docs-title">Mis documentos</h2>
+                    <p className={styles.sectionHint}>PDF con tus guías, libros y prácticas.</p>
+                  </div>
+                </div>
+                <div className={styles.docCards}>
+                  <button type="button" className={styles.docCard} onClick={importPdf}>
+                    <FileUp size={20} aria-hidden="true" />
+                    <span>Importar PDF</span>
+                  </button>
+                  {pdfItems.slice(0, 3).map(({ pdf, nb }) => (
                     <button
                       key={pdf.id}
+                      type="button"
                       className={styles.pdfCard}
-                      onClick={() => nb && open(nb)}
+                      onClick={() => {
+                        if (nb) open(nb);
+                        else toast('Abre el PDF desde su cuaderno de origen', 'info');
+                      }}
                     >
-                      <div className={styles.pdfIcon}>
-                        <span>PDF</span>
-                      </div>
-                      <div className={styles.pdfMeta}>
+                      <span className={styles.pdfIcon} aria-hidden="true">
+                        PDF
+                      </span>
+                      <span className={styles.pdfMeta}>
                         <span className={styles.pdfName}>{pdf.name.replace(/\.pdf$/i, '')}</span>
-                        <span className="muted">{pdf.pageCount} pág.</span>
-                      </div>
+                        <span className={styles.pdfSub}>{pdf.pageCount} pág.</span>
+                      </span>
                     </button>
-                  );
-                })}
-            </div>
-          </section>
-        )}
+                  ))}
+                </div>
+              </section>
+            )}
 
-        <section>
-          <div className={styles.sectionHead}>
-            <h2>{folderId ? 'Cuadernos' : 'Todos los cuadernos'}</h2>
-            <div className={styles.segmented}>
-              <button className={layout === 'grid' ? styles.segActive : ''} onClick={() => setLayout('grid')} aria-label="Vista grande">
-                <LayoutGrid size={15} />
-              </button>
-              <button className={layout === 'compact' ? styles.segActive : ''} onClick={() => setLayout('compact')} aria-label="Vista compacta">
-                <Grid2X2 size={15} />
-              </button>
-              <button className={layout === 'list' ? styles.segActive : ''} onClick={() => setLayout('list')} aria-label="Vista lista">
-                <MoreHorizontal size={15} style={{ transform: 'rotate(90deg)' }} />
-              </button>
-            </div>
-          </div>
-
-          {list.length === 0 ? (
-            <EmptyState onCreate={() => setShowNew(true)} onImport={importPdf} />
-          ) : layout === 'list' ? (
-            <div className={styles.list}>
-              {list.map((nb) => (
-                <button key={nb.id} className={styles.listRow} onClick={() => open(nb)} onContextMenu={(e) => contextOpen(e, nb)}>
-                  <div className={styles.listCover} style={coverBackground(nb.cover)} />
-                  <div className={styles.listMeta}>
-                    {renaming?.id === nb.id ? (
-                      <input
-                        className={styles.renameInput}
-                        value={renaming.value}
-                        autoFocus
-                        onClick={(e) => e.stopPropagation()}
-                        onChange={(e) => setRenaming({ id: nb.id, value: e.target.value })}
-                        onBlur={() => {
-                          if (renaming.value.trim()) updateNotebook(nb.id, { title: renaming.value.trim() });
-                          setRenaming(null);
-                        }}
-                        onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
-                      />
-                    ) : (
-                      <span className={styles.listTitle}>{nb.title}</span>
-                    )}
-                    <span className="muted">
-                      {nb.pageIds.length} pág. · {formatDate(nb.lastOpenedAt)}
-                    </span>
-                  </div>
-                  <MoreHorizontal
-                    size={18}
-                    className={styles.listMore}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setMenu({ x: e.clientX, y: e.clientY, nb });
-                    }}
-                  />
-                </button>
-              ))}
-            </div>
-          ) : (
-            <div className={`${styles.grid} ${layout === 'compact' ? styles.compact : ''}`}>
-              {list.map((nb, i) => (
-                <div
-                  key={nb.id}
-                  className={styles.gridItem}
-                  style={{ animationDelay: `${Math.min(i * 35, 280)}ms` }}
-                  onContextMenu={(e) => contextOpen(e, nb)}
-                >
-                  <button className={styles.coverBtn} onClick={() => open(nb)}>
-                    <Cover cover={nb.cover} title={nb.title} />
-                    {nb.favorite && <span className={styles.star}>★</span>}
+            <section className={styles.booksSection} aria-labelledby="books-title">
+              <div className={styles.folderRow}>
+                {subFolders.map((f) => (
+                  <button key={f.id} type="button" className={styles.folderChip} onClick={() => setFolderId(f.id)}>
+                    <Folder size={17} fill="currentColor" className={styles.folderIcon} aria-hidden="true" />
+                    <span>{f.name}</span>
                   </button>
-                  <div className={styles.itemMeta}>
-                    {renaming?.id === nb.id ? (
-                      <input
-                        className={styles.renameInput}
-                        value={renaming.value}
-                        autoFocus
-                        onChange={(e) => setRenaming({ id: nb.id, value: e.target.value })}
-                        onBlur={() => {
-                          if (renaming.value.trim()) updateNotebook(nb.id, { title: renaming.value.trim() });
-                          setRenaming(null);
-                        }}
-                        onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
-                      />
-                    ) : (
-                      <span className={styles.itemTitle}>{nb.title}</span>
-                    )}
-                    <span className={styles.itemSub}>
-                      {formatDate(nb.lastOpenedAt)}
-                      <MoreHorizontal
-                        size={16}
-                        className={styles.moreBtn}
+                ))}
+                {!searching && (
+                  <button type="button" className={`${styles.folderChip} ${styles.folderAdd}`} onClick={openFolderModal}>
+                    <FolderPlus size={17} aria-hidden="true" />
+                    <span>Nueva carpeta</span>
+                  </button>
+                )}
+              </div>
+
+              <div className={styles.sectionHead}>
+                <h2 id="books-title">
+                  {folderId ? 'Cuadernos' : searching ? 'Resultados' : 'Todos los cuadernos'}
+                  <span className={styles.count}>{list.length}</span>
+                </h2>
+                <div className={styles.segmented} role="group" aria-label="Vista de cuadernos">
+                  <button className={layout === 'grid' ? styles.segActive : ''} onClick={() => setLayout('grid')} aria-label="Vista grande" aria-pressed={layout === 'grid'}>
+                    <LayoutGrid size={15} aria-hidden="true" />
+                  </button>
+                  <button className={layout === 'compact' ? styles.segActive : ''} onClick={() => setLayout('compact')} aria-label="Vista compacta" aria-pressed={layout === 'compact'}>
+                    <Grid2X2 size={15} aria-hidden="true" />
+                  </button>
+                  <button className={layout === 'list' ? styles.segActive : ''} onClick={() => setLayout('list')} aria-label="Vista lista" aria-pressed={layout === 'list'}>
+                    <List size={16} aria-hidden="true" />
+                  </button>
+                </div>
+              </div>
+
+              {list.length === 0 ? (
+                searching ? (
+                  <div className={styles.searchEmpty}>
+                    <p>No hay cuadernos que coincidan con «{query.trim()}».</p>
+                    <button className={styles.emptySecondary} onClick={() => setQuery('')}>
+                      Limpiar búsqueda
+                    </button>
+                  </div>
+                ) : (
+                  <EmptyState onCreate={() => setShowNew(true)} onImport={importPdf} />
+                )
+              ) : layout === 'list' ? (
+                <div className={styles.list}>
+                  {list.map((nb) => (
+                    <div key={nb.id} className={styles.listRow} onContextMenu={(e) => contextOpen(e, nb)}>
+                      <button className={styles.listOpen} onClick={() => open(nb)}>
+                        <span className={styles.listCover} style={coverBackground(nb.cover)} />
+                        <span className={styles.listMeta}>
+                          {renaming?.id === nb.id ? renameField(nb) : <span className={styles.listTitle}>{nb.title}</span>}
+                          <span className={styles.listSub}>
+                            {nb.pageIds.length} pág. · {formatDate(nb.lastOpenedAt)}
+                          </span>
+                        </span>
+                      </button>
+                      {nb.favorite && <Star size={15} className={styles.listStar} fill="currentColor" aria-label="Favorito" />}
+                      <button
+                        className={styles.rowMore}
+                        aria-label={`Opciones de ${nb.title}`}
                         onClick={(e) => {
                           e.stopPropagation();
                           setMenu({ x: e.clientX, y: e.clientY, nb });
                         }}
-                      />
-                    </span>
-                  </div>
+                      >
+                        <MoreHorizontal size={18} aria-hidden="true" />
+                      </button>
+                    </div>
+                  ))}
                 </div>
-              ))}
-            </div>
-          )}
-        </section>
-        <div style={{ height: 120 }} />
-      </div>
+              ) : (
+                <div className={`${styles.grid} ${layout === 'compact' ? styles.compact : ''}`}>
+                  {list.map((nb, i) => (
+                    <div
+                      key={nb.id}
+                      className={styles.gridItem}
+                      style={{ animationDelay: `${Math.min(i * 35, 280)}ms` }}
+                      onContextMenu={(e) => contextOpen(e, nb)}
+                    >
+                      <button className={styles.coverBtn} onClick={() => open(nb)} aria-label={`Abrir ${nb.title}`}>
+                        <Cover cover={nb.cover} title={nb.title} />
+                        {nb.favorite && (
+                          <span className={styles.star} aria-label="Favorito">
+                            <Star size={13} fill="currentColor" aria-hidden="true" />
+                          </span>
+                        )}
+                      </button>
+                      <div className={styles.itemMeta}>
+                        {renaming?.id === nb.id ? (
+                          renameField(nb)
+                        ) : (
+                          <span className={styles.itemTitle}>{nb.title}</span>
+                        )}
+                        <span className={styles.itemSub}>
+                          <span>{formatDate(nb.lastOpenedAt)}</span>
+                          <button
+                            className={styles.moreBtn}
+                            aria-label={`Opciones de ${nb.title}`}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setMenu({ x: e.clientX, y: e.clientY, nb });
+                            }}
+                          >
+                            <MoreHorizontal size={16} aria-hidden="true" />
+                          </button>
+                        </span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </section>
 
-      {/* Floating action bar — the Goodnotes "+" pill */}
-      <div className={styles.fabBar}>
-        <button
-          className={styles.fabSecondary}
-          onClick={() => {
-            const name = window.prompt('Nombre de la carpeta');
-            if (name?.trim()) {
-              createFolder(name.trim(), folderId);
-              toast('Carpeta creada', 'success');
-            }
-          }}
-          aria-label="Nueva carpeta"
-        >
-          <FolderPlus size={22} />
-        </button>
-        <button className={styles.fabPrimary} onClick={() => setShowNew(true)}>
-          <SquarePen size={20} />
-          <span>Nuevo</span>
-        </button>
-        <button className={styles.fabSecondary} onClick={() => setShowChat(true)} aria-label="Chat con IA">
-          <Sparkles size={22} />
-        </button>
+            <aside className={styles.rail} aria-label="Estudio">
+              <StudyAgenda />
+              <FocusTimer />
+            </aside>
+          </div>
+        </div>
+
+        {list.length > 0 && !searching && (
+          <div className={styles.fabBar}>
+            <button className={styles.fabPrimary} onClick={() => setShowNew(true)}>
+              <SquarePen size={19} aria-hidden="true" />
+              <span>Nuevo</span>
+            </button>
+          </div>
+        )}
       </div>
 
       <ContextMenu
@@ -375,36 +457,12 @@ export function LibraryView() {
                 { label: 'Abrir', icon: <BookOpen size={17} />, action: () => open(menu.nb!) },
                 {
                   label: menu.nb.favorite ? 'Quitar de favoritos' : 'Añadir a favoritos',
-                  icon: <span style={{ fontSize: 15, width: 17 }}>★</span>,
+                  icon: <Star size={17} />,
                   action: () => toggleFavorite(menu.nb!.id),
                 },
                 { label: 'Cambiar nombre', icon: <SquarePen size={17} />, action: () => setRenaming({ id: menu.nb!.id, value: menu.nb!.title }) },
                 { label: 'Duplicar', icon: <Download size={17} />, action: () => duplicateNotebook(menu.nb!.id) },
-                {
-                  label: 'Mover a carpeta…',
-                  icon: <Folder size={17} />,
-                  action: () => {
-                    const options = Object.values(folders);
-                    const answer = window.prompt(
-                      options.length
-                        ? `Carpeta (número):\n${options.map((f, i) => `${i + 1}. ${f.name}`).join('\n')}\n0. Sin carpeta`
-                        : 'Aún no hay carpetas. Crea una con el botón de carpeta.',
-                      '0',
-                    );
-                    if (answer === null) return;
-                    const idx = Number(answer) - 1;
-                    const target = idx >= 0 && idx < options.length ? options[idx].id : null;
-                    updateNotebook(menu.nb!.id, { folderId: target });
-                  },
-                },
-                {
-                  label: 'Zoom',
-                  icon: <ZoomIn size={17} />,
-                  action: () => {
-                    open(menu.nb!);
-                    setTimeout(() => document.dispatchEvent(new CustomEvent('bestnotes:zoom-page')), 350);
-                  },
-                },
+                { label: 'Mover a carpeta…', icon: <Folder size={17} />, action: () => setMoveTarget(menu.nb) },
                 { label: 'Eliminar', icon: <X size={17} />, danger: true, action: () => setConfirmDelete(menu.nb) },
               ]
             : []
@@ -415,53 +473,125 @@ export function LibraryView() {
       <AIChatSheet open={showChat} onClose={() => setShowChat(false)} />
       <NewNotebookSheet open={showNew} onClose={() => setShowNew(false)} folderId={folderId} />
 
-      {confirmDelete && (
-        <div className={styles.confirmBackdrop} onClick={() => setConfirmDelete(null)}>
-          <div className={styles.confirm} onClick={(e) => e.stopPropagation()}>
-            <div className={styles.confirmTitle}>¿Eliminar “{confirmDelete.title}”?</div>
-            <p className="muted" style={{ marginTop: 6, fontSize: 13 }}>
-              Esta acción no se puede deshacer.
-            </p>
-            <div className={styles.confirmActions}>
-              <button className={styles.confirmCancel} onClick={() => setConfirmDelete(null)}>
-                Cancelar
-              </button>
+      <Modal
+        open={folderOpen}
+        onClose={() => {
+          setFolderOpen(false);
+          setFolderName('');
+        }}
+        title="Nueva carpeta"
+        variant="center"
+      >
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            submitFolder();
+          }}
+        >
+          <input
+            className={styles.dialogInput}
+            value={folderName}
+            onChange={(e) => setFolderName(e.target.value)}
+            placeholder="Nombre de la carpeta"
+            aria-label="Nombre de la carpeta"
+            autoFocus
+            maxLength={60}
+          />
+          <div className={styles.dialogActions}>
+            <button
+              type="button"
+              className={styles.dialogCancel}
+              onClick={() => {
+                setFolderOpen(false);
+                setFolderName('');
+              }}
+            >
+              Cancelar
+            </button>
+            <button type="submit" className={styles.dialogPrimary} disabled={!folderName.trim()}>
+              Crear carpeta
+            </button>
+          </div>
+        </form>
+      </Modal>
+
+      <Modal open={!!moveTarget} onClose={() => setMoveTarget(null)} title="Mover a carpeta" variant="center">
+        {moveTarget && (
+          <div className={styles.moveList}>
+            <button
+              type="button"
+              className={styles.moveItem}
+              onClick={() => {
+                updateNotebook(moveTarget.id, { folderId: null });
+                setMoveTarget(null);
+              }}
+            >
+              <span>Sin carpeta</span>
+              {moveTarget.folderId === null && <Check size={16} aria-hidden="true" />}
+            </button>
+            {Object.values(folders).map((f) => (
               <button
-                className={styles.confirmDelete}
+                key={f.id}
+                type="button"
+                className={styles.moveItem}
                 onClick={() => {
-                  deleteNotebook(confirmDelete.id);
-                  setConfirmDelete(null);
-                  toast('Cuaderno eliminado');
+                  updateNotebook(moveTarget.id, { folderId: f.id });
+                  setMoveTarget(null);
                 }}
               >
-                Eliminar
+                <span>{f.name}</span>
+                {moveTarget.folderId === f.id && <Check size={16} aria-hidden="true" />}
               </button>
-            </div>
+            ))}
+            {Object.keys(folders).length === 0 && (
+              <p className={styles.moveEmpty}>Aún no hay carpetas. Crea una con «Nueva carpeta».</p>
+            )}
           </div>
+        )}
+      </Modal>
+
+      <Modal
+        open={!!confirmDelete}
+        onClose={() => setConfirmDelete(null)}
+        title={confirmDelete ? `¿Eliminar «${confirmDelete.title}»?` : ''}
+        variant="center"
+      >
+        <p className={styles.confirmText}>Se borrarán el cuaderno y todas sus páginas. Esta acción no se puede deshacer.</p>
+        <div className={styles.dialogActions}>
+          <button type="button" className={styles.dialogCancel} onClick={() => setConfirmDelete(null)}>
+            Cancelar
+          </button>
+          <button
+            type="button"
+            className={styles.dialogDanger}
+            onClick={() => {
+              if (!confirmDelete) return;
+              deleteNotebook(confirmDelete.id);
+              setConfirmDelete(null);
+              toast('Cuaderno eliminado');
+            }}
+          >
+            Eliminar
+          </button>
         </div>
-      )}
+      </Modal>
     </div>
   );
-
-  function contextOpen(e: React.MouseEvent, nb: Notebook) {
-    e.preventDefault();
-    setMenu({ x: e.clientX, y: e.clientY, nb });
-  }
 }
 
 function EmptyState({ onCreate, onImport }: { onCreate: () => void; onImport: () => void }) {
   return (
     <div className={styles.empty}>
-      <div className={styles.emptyArt}>
+      <div className={styles.emptyArt} aria-hidden="true">
         <div className={styles.emptyBook} />
         <div className={styles.emptyBook2} />
         <div className={styles.emptyBook3} />
       </div>
-      <p className={styles.emptyTitle}>Crea tu primer cuaderno</p>
-      <p className="muted" style={{ fontSize: 13, textAlign: 'center', maxWidth: 280 }}>
-        Escribe a mano, toma apuntes, importa PDF y organiza todo en carpetas.
+      <p className={styles.emptyTitle}>Tu primer cuaderno te espera</p>
+      <p className={styles.emptyText}>
+        Escribe a mano, importa PDF y organiza tus apuntes en carpetas.
       </p>
-      <div style={{ display: 'flex', gap: 10, marginTop: 8 }}>
+      <div className={styles.emptyActions}>
         <button className={styles.emptyCta} onClick={onCreate}>
           Nuevo cuaderno
         </button>

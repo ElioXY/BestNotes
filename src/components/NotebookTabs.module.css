@@ -1,0 +1,436 @@
+/* ── Top notebook tab bar ─────────────────────────────────────────────── */
+
+@keyframes tabs-drop-in {
+  from {
+    opacity: 0;
+    translate: 0 -100%;
+  }
+  to {
+    opacity: 1;
+    translate: 0 0;
+  }
+}
+
+@keyframes tab-pop-in {
+  from {
+    opacity: 0;
+    translate: 0 10px;
+    scale: 0.94;
+  }
+  to {
+    opacity: 1;
+    translate: 0 0;
+    scale: 1;
+  }
+}
+
+@keyframes picker-row-in {
+  from {
+    opacity: 0;
+    translate: 0 10px;
+  }
+  to {
+    opacity: 1;
+    translate: 0 0;
+  }
+}
+
+.bar {
+  animation: tabs-drop-in 420ms var(--ease-out) both;
+  flex: none;
+  height: var(--tabs-h, 40px);
+  display: flex;
+  align-items: stretch;
+  gap: 3px;
+  padding: 0 6px 0 4px;
+  position: relative;
+  z-index: 41;
+  color: #fff;
+  background: color-mix(in srgb, var(--gn-blue-deep) 68%, #08152b);
+}
+
+.homeBtn,
+.addBtn {
+  flex: none;
+  align-self: center;
+  height: 32px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border-radius: 9px;
+  color: rgba(255, 255, 255, 0.9);
+  font-size: 12.5px;
+  font-weight: 600;
+  letter-spacing: -0.1px;
+  transition:
+    background 140ms ease,
+    color 140ms ease;
+}
+
+.homeBtn {
+  padding: 0 9px;
+}
+
+.addBtn {
+  width: 34px;
+  padding: 0;
+}
+
+.homeBtn svg,
+.addBtn svg,
+.tabClose svg {
+  transition:
+    rotate 220ms var(--ease-out),
+    translate 220ms var(--ease-out),
+    scale 180ms var(--ease-out);
+}
+
+.homeBtn:hover svg {
+  translate: -2px 0;
+}
+
+.addBtn:hover svg {
+  rotate: 90deg;
+}
+
+.tabClose:hover svg {
+  rotate: 90deg;
+}
+
+.homeBtn:hover,
+.addBtn:hover {
+  background: rgba(255, 255, 255, 0.14);
+  color: #fff;
+}
+
+.homeBtn:active,
+.addBtn:active {
+  background: rgba(255, 255, 255, 0.22);
+}
+
+.homeBtn:focus-visible,
+.addBtn:focus-visible,
+.tabMain:focus-visible,
+.tabClose:focus-visible {
+  outline: 2px solid rgba(255, 255, 255, 0.85);
+  outline-offset: -2px;
+}
+
+.tabs {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  display: flex;
+  align-items: flex-end;
+  gap: 3px;
+  padding: 5px 2px 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+
+.tabs::-webkit-scrollbar {
+  display: none;
+}
+
+.tab:nth-child(2) {
+  animation-delay: 35ms;
+}
+.tab:nth-child(3) {
+  animation-delay: 70ms;
+}
+.tab:nth-child(4) {
+  animation-delay: 105ms;
+}
+.tab:nth-child(5) {
+  animation-delay: 140ms;
+}
+.tab:nth-child(n + 6) {
+  animation-delay: 175ms;
+}
+
+.tab {
+  animation: tab-pop-in 320ms var(--ease-out) both;
+  flex: 0 1 190px;
+  min-width: 116px;
+  max-width: 200px;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  border-radius: 10px 10px 0 0;
+  color: rgba(255, 255, 255, 0.72);
+  transition:
+    background 150ms ease,
+    color 150ms ease;
+}
+
+.tab:hover {
+  background: rgba(255, 255, 255, 0.1);
+  color: rgba(255, 255, 255, 0.96);
+}
+
+.tabActive,
+.tabActive:hover {
+  background: var(--gn-blue);
+  color: #fff;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18);
+}
+
+.tabMain {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 2px 0 10px;
+  border-radius: 10px 0 0 0;
+  color: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  letter-spacing: -0.1px;
+  text-align: left;
+}
+
+.tabIcon {
+  flex: none;
+  opacity: 0.8;
+}
+
+.tabTitle {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tabClose {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  margin-right: 5px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  color: inherit;
+  opacity: 0.55;
+  transition:
+    background 140ms ease,
+    opacity 140ms ease;
+}
+
+.tab:hover .tabClose,
+.tabActive .tabClose,
+.tabClose:focus-visible {
+  opacity: 0.9;
+}
+
+.tabClose:hover {
+  background: rgba(255, 255, 255, 0.2);
+  opacity: 1;
+}
+
+/* ── "Abrir otra nota" picker ─────────────────────────────────────────── */
+
+.pickerHint {
+  margin: 0 0 10px;
+  font-size: 13.5px;
+  color: var(--label-secondary);
+}
+
+.pickerEmpty {
+  margin: 10px 0;
+  text-align: center;
+  font-size: 14px;
+  color: var(--label-secondary);
+}
+
+.pickerList {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.pickerRow {
+  animation: picker-row-in 320ms var(--ease-out) both;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 10px 11px;
+  border-radius: 13px;
+  background: var(--fill);
+  color: var(--label);
+  text-align: left;
+  transition:
+    background 140ms ease,
+    transform 120ms ease;
+}
+
+.pickerRow:hover {
+  background: var(--fill-strong);
+}
+
+.pickerRow:active {
+  transform: scale(0.99);
+}
+
+.pickerRow:nth-child(2) {
+  animation-delay: 35ms;
+}
+.pickerRow:nth-child(3) {
+  animation-delay: 70ms;
+}
+.pickerRow:nth-child(4) {
+  animation-delay: 105ms;
+}
+.pickerRow:nth-child(n + 5) {
+  animation-delay: 140ms;
+}
+
+.pickerHint,
+.pickerEmpty {
+  animation: picker-row-in 300ms var(--ease-out) 40ms both;
+}
+
+.pickerRowCurrent {
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--gn-blue) 55%, transparent);
+  background: color-mix(in srgb, var(--gn-blue) 8%, var(--fill));
+}
+
+.pickerIcon {
+  flex: none;
+  width: 34px;
+  height: 34px;
+  display: grid;
+  place-items: center;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--gn-blue) 14%, var(--bg-elevated));
+  color: var(--gn-blue);
+}
+
+.pickerText {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.pickerTitle {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 14.5px;
+  font-weight: 600;
+  letter-spacing: -0.1px;
+}
+
+.pickerMeta {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  color: var(--label-secondary);
+}
+
+.pickerAction,
+.pickerOpen {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 12.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.pickerAction {
+  color: var(--gn-blue);
+}
+
+.pickerOpen {
+  color: var(--label-secondary);
+}
+
+.pickerLibraryBtn {
+  transition:
+    background 170ms ease,
+    translate 170ms var(--ease-out),
+    box-shadow 180ms ease;
+  width: 100%;
+  height: 42px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  border-radius: 12px;
+  background: var(--fill);
+  color: var(--label);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.pickerLibraryBtn:hover {
+  background: var(--fill-strong);
+}
+
+.pickerLibraryBtn:active {
+  transform: scale(0.99);
+}
+
+/* ── Narrow screens ───────────────────────────────────────────────────── */
+
+@media (max-width: 759px) {
+  .bar {
+    height: var(--tabs-h, 42px);
+    padding: 0 3px 0 2px;
+    gap: 1px;
+  }
+
+  .homeLabel {
+    display: none;
+  }
+
+  .homeBtn {
+    width: 36px;
+    padding: 0;
+  }
+
+  .addBtn {
+    width: 38px;
+    height: 34px;
+  }
+
+  .tabs {
+    gap: 2px;
+    padding: 5px 1px 0;
+  }
+
+  .tab {
+    flex: 0 0 auto;
+    width: clamp(118px, 38vw, 168px);
+    min-width: 104px;
+    max-width: 168px;
+  }
+
+  .tabMain {
+    gap: 5px;
+    padding: 0 1px 0 9px;
+    font-size: 12.5px;
+  }
+
+  .tabClose {
+    width: 28px;
+    height: 28px;
+    margin-right: 2px;
+  }
+}
+
+@media (max-width: 460px) {
+  .tabIcon {
+    display: none;
+  }
+}

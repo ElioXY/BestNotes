@@ -17,11 +17,12 @@ entre dispositivos con un servidor propio escrito en **Rust**.
 
 | Plataforma | Archivo | Estado |
 | --- | --- | --- |
-| Android | `dist-apk/BestNotes-1.0-release.apk` (3,9 MB) | Firmado con la clave de desarrollo del repo. Instala directo. |
+| Android | `dist-apk/BestNotes-1.2.4-release.apk` (4,2 MB) | Firmado con la clave de desarrollo del repo. Instala directo. |
 | iOS | `dist-ios/BestNotes.ipa` (1,6 MB) | Sin firmar. Se firma con tu Apple ID al instalarlo. |
 
-Los dos binarios salen de la misma base de código. El `.ipa` se compila en GitHub Actions
-(workflow **iOS Build**, macOS 15) sin necesidad de un Mac.
+Los dos binarios salen de la misma base de código. GitHub Actions compila el `.apk`
+(workflow **Android Build**, Ubuntu) y el `.ipa` (workflow **iOS Build**, macOS 15) sin
+necesidad de Mac ni de Android Studio. Descarga el artifact `apk` o `ipa` de la última ejecución.
 
 ### Instalar el APK (Android)
 
@@ -95,9 +96,13 @@ builder ios distribute  # instalación OTA (firma con tu Apple ID)
 
 - **Biblioteca** con estética GoodNotes: cuadernos con portada tipo papel (rayas, cuadrícula, puntos…),
   etiquetas/favoritos, carpetas, buscador, vistas cuadrícula / compacta / lista.
-- **Editor**: páginas infinitas verticales o vista de una página, zoom, paginador flotante,
+- **Editor**: páginas infinitas verticales o vista de una página, paginador flotante,
   barra de herramientas con bolígrafos de colores, grosores, resaltador, cinta, lazo de selección,
   borrador (trazo o área), cajas de texto con tipografía manuscrita, imágenes, stickers.
+- **Regla**: regla translúcida con marcas; arrastra el asa para moverla, gira con el botón y
+  dibuja encima para trazar líneas rectas ajustadas al borde. Fuera de la regla el trazo es libre.
+- **Formas automáticas** (círculo, cuadrado, triángulo, flecha, estrella…) y **animaciones** en
+  toda la interfaz, con respeto a `prefers-reduced-motion`.
 - **PDF**: importa PDF como cuaderno (una página por hoja), escribe encima, exporta a PDF,
   lector de PDF con miniaturas, búsqueda de texto y resumen con IA.
 - **Escaneo**: «Screen Snip» recorta y mejora automáticamente la foto del documento.

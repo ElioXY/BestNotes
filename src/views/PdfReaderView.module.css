@@ -1,3 +1,36 @@
+@keyframes pr-drop {
+  from {
+    opacity: 0;
+    translate: 0 -10px;
+  }
+  to {
+    opacity: 1;
+    translate: 0 0;
+  }
+}
+
+@keyframes pr-rise {
+  from {
+    opacity: 0;
+    translate: 0 12px;
+  }
+  to {
+    opacity: 1;
+    translate: 0 0;
+  }
+}
+
+@keyframes pr-panel-in {
+  from {
+    opacity: 0;
+    translate: -14px 0;
+  }
+  to {
+    opacity: 1;
+    translate: 0 0;
+  }
+}
+
 .root {
   height: 100%;
   display: flex;
@@ -7,6 +40,7 @@
 }
 
 .header {
+  animation: pr-drop 380ms var(--ease-out) both;
   flex: none;
   height: 52px;
   display: flex;
@@ -43,6 +77,19 @@
   background: var(--fill);
 }
 
+@media (hover: hover) and (pointer: fine) {
+  .outlineRow:hover,
+  .result:hover {
+    background: var(--fill);
+    translate: 2px 0;
+  }
+}
+
+.annotateBtn:hover {
+  translate: 0 -1px;
+  box-shadow: 0 6px 14px rgba(20, 35, 66, 0.2);
+}
+
 .active {
   background: var(--label);
   color: var(--bg-elevated);
@@ -59,6 +106,7 @@
 }
 
 .image {
+  animation: pr-rise 420ms var(--ease-out) both;
   width: 100%;
   max-width: 900px;
   border-radius: 4px;
@@ -66,6 +114,7 @@
 }
 
 .outline {
+  animation: pr-panel-in 280ms var(--ease-out) both;
   position: absolute;
   top: 52px;
   left: 0;
@@ -79,6 +128,9 @@
 }
 
 .outlineRow {
+  transition:
+    background-color 150ms ease,
+    padding-left 160ms var(--ease-out);
   display: block;
   width: 100%;
   text-align: left;
@@ -88,6 +140,7 @@
 }
 
 .searchPanel {
+  animation: pr-drop 260ms var(--ease-out) both;
   position: absolute;
   top: 52px;
   left: 0;
@@ -122,6 +175,9 @@
 }
 
 .result {
+  transition:
+    background-color 150ms ease,
+    translate 150ms var(--ease-out);
   display: flex;
   flex-direction: column;
   gap: 3px;
@@ -152,7 +208,7 @@
   z-index: 40;
   display: flex;
   flex-direction: column;
-  animation: pop-in 180ms;
+  animation: pr-rise 320ms var(--ease-out) both;
 }
 
 .summaryHead {
@@ -203,6 +259,10 @@
 }
 
 .annotateBtn {
+  transition:
+    translate 160ms var(--ease-out),
+    box-shadow 180ms ease,
+    scale 150ms var(--ease-out);
   height: 36px;
   padding: 0 14px;
   border-radius: 18px;

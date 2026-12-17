@@ -1,4 +1,4 @@
-import { ArrowDown, ArrowUp, Check, MapPin, RotateCcw, X } from 'lucide-react';
+import { ArrowDown, ArrowUp, Check, RotateCcw, X } from 'lucide-react';
 import { Modal } from './Modal';
 import { useUI } from '../store/ui';
 import { ALL_TOOL_IDS, TOOL_META } from './toolbarTools';
@@ -33,9 +33,7 @@ export function ToolbarSheet({ open, onClose }: { open: boolean; onClose: () => 
   const reset = () => {
     setSettings({
       toolbar: {
-        tools: ['pen', 'highlighter', 'eraser', 'lasso', 'select', 'tape', 'text', 'image', 'sticker', 'camera'],
-        x: null,
-        y: null,
+        tools: ['pen', 'highlighter', 'eraser', 'laser', 'ruler', 'text', 'lasso', 'select', 'tape', 'image', 'sticker', 'camera'],
       },
     });
     toast('Barra restablecida', 'success');
@@ -57,10 +55,7 @@ export function ToolbarSheet({ open, onClose }: { open: boolean; onClose: () => 
       }
       fullHeight
     >
-      <p className={styles.hint}>
-        Arrastra la barra desde el asa de puntos para colocarla donde quieras. Aquí eliges qué herramientas
-        aparecen y en qué orden.
-      </p>
+      <p className={styles.hint}>Elige qué herramientas aparecen en la barra y en qué orden.</p>
 
       <div className={styles.groupTitle}>En la barra</div>
       <div className={styles.list}>
@@ -109,12 +104,6 @@ export function ToolbarSheet({ open, onClose }: { open: boolean; onClose: () => 
       )}
 
       <div className={styles.footer}>
-        <button
-          className={styles.ghost}
-          onClick={() => setSettings({ toolbar: { ...toolbar, x: null, y: null } })}
-        >
-          <MapPin size={16} /> Anclar arriba
-        </button>
         <button className={styles.ghost} onClick={reset}>
           <RotateCcw size={16} /> Restablecer
         </button>

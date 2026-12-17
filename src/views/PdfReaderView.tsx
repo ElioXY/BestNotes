@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { ChevronLeft, Highlighter, List, PenTool, Search, Sparkles, X } from 'lucide-react';
+import { ChevronLeft, Highlighter, List, Search, Sparkles, X } from 'lucide-react';
 import { loadPdfDocument, renderPdfPage, extractPdfText } from '../pdf/pdfjs';
 import { useLibrary } from '../store/library';
 import { useUI } from '../store/ui';
@@ -19,7 +19,6 @@ export function PdfReaderView({ pdfId }: { pdfId: string }) {
 
   const [pageIndex, setPageIndex] = useState(0);
   const [count, setCount] = useState(0);
-  const [zoom, setZoom] = useState(1);
   const [showOutline, setShowOutline] = useState(false);
   const [outline, setOutline] = useState<{ title: string; page: number }[]>([]);
   const [textSearch, setTextSearch] = useState<{ open: boolean; query: string; results: { page: number; snippet: string }[]; busy: boolean }>({ open: false, query: '', results: [], busy: false });
@@ -51,7 +50,7 @@ export function PdfReaderView({ pdfId }: { pdfId: string }) {
     let cancelled = false;
     void (async () => {
       try {
-        const { canvas } = await renderPdfPage(pdfId, pageIndex, 0, Math.round(1400 * zoom));
+        const { canvas } = await renderPdfPage(pdfId, pageIndex, 0, 1400);
         if (cancelled) return;
         host.innerHTML = '';
         const img = document.createElement('img');
@@ -65,7 +64,7 @@ export function PdfReaderView({ pdfId }: { pdfId: string }) {
     return () => {
       cancelled = true;
     };
-  }, [pdfId, pageIndex, zoom, count]);
+  }, [pdfId, pageIndex, count]);
 
   const findNotebook = () => Object.values(notebooks).find((n) => n.pageIds.some((pid) => pages[pid]?.pdfId === pdfId));
 
@@ -127,7 +126,7 @@ export function PdfReaderView({ pdfId }: { pdfId: string }) {
         </button>
       </header>
 
-      <div className={styles.viewer} ref={hostRef} onDoubleClick={() => setZoom(zoom > 1 ? 1 : 2)} />
+      <div className={styles.viewer} ref={hostRef} />
 
       {showOutline && (
         <div className={styles.outline}>
@@ -186,9 +185,6 @@ export function PdfReaderView({ pdfId }: { pdfId: string }) {
         <span className={styles.counter}>{pageIndex + 1} / {count}</span>
         <button className={`${styles.icon} ${annotating ? styles.active : ''}`} onClick={() => setAnnotating(!annotating)} aria-label="Anotar">
           <Highlighter size={19} />
-        </button>
-        <button className={styles.icon} onClick={() => setZoom(zoom > 1 ? 1 : 2.5)} aria-label="Zoom">
-          <PenTool size={19} />
         </button>
         {annotating && (
           <button

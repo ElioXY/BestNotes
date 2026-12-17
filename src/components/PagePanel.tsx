@@ -46,7 +46,7 @@ export function PagePanel({ notebookId, pageIds, currentIndex, open, onClose, on
     <div className={styles.backdrop} onClick={onClose} data-modal-open="true">
       <div className={styles.panel} onClick={(e) => e.stopPropagation()}>
         <div className={styles.header}>
-          <span className={styles.headerTitle}>{nb?.title ?? 'P�ginas'}</span>
+          <span className={styles.headerTitle}>{nb?.title ?? 'Páginas'}</span>
           <button className={styles.close} onClick={onClose} aria-label="Cerrar">
             <X size={20} />
           </button>
@@ -154,6 +154,8 @@ function PageThumb({
   return (
     <button
       className={`${styles.thumb} ${active ? styles.active : ''} ${selected ? styles.selected : ''}`}
+      aria-label={`Página ${index + 1}`}
+      aria-current={active ? 'page' : undefined}
       onPointerDown={() => {
         pressTimer.current = window.setTimeout(onLongPress, 450);
       }}

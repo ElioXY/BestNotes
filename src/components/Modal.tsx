@@ -1,4 +1,4 @@
-import { useEffect, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import styles from './Modal.module.css';
 
 interface ModalProps {
@@ -16,6 +16,25 @@ interface ModalProps {
 }
 
 export function Modal({ open, onClose, title, titleNode, children, variant = 'sheet', footer, fullHeight, className }: ModalProps) {
+  const [mounted, setMounted] = useState(open);
+  const [closing, setClosing] = useState(false);
+
+  // Keep the dialog mounted briefly so closing also animates.
+  useEffect(() => {
+    if (open) {
+      setMounted(true);
+      setClosing(false);
+      return;
+    }
+    if (!mounted) return;
+    setClosing(true);
+    const timer = window.setTimeout(() => {
+      setMounted(false);
+      setClosing(false);
+    }, 200);
+    return () => window.clearTimeout(timer);
+  }, [open, mounted]);
+
   useEffect(() => {
     if (!open) return;
     const prev = document.body.style.overflow;
@@ -33,14 +52,20 @@ export function Modal({ open, onClose, title, titleNode, children, variant = 'sh
     };
   }, [open, onClose]);
 
-  if (!open) return null;
+  if (!open && !mounted) return null;
+  const variantClosing = closing ? (variant === 'sheet' ? styles.sheetClosing : styles.centerClosing) : '';
   return (
-    <div className={styles.backdrop} data-modal-open="true" onClick={onClose}>
+    <div
+      className={`${styles.backdrop} ${closing ? styles.backdropClosing : ''}`}
+      data-modal-open="true"
+      onClick={closing ? undefined : onClose}
+    >
       <div
-        className={`${styles[variant]} ${fullHeight ? styles.full : ''} ${className ?? ''}`}
+        className={`${styles[variant]} ${fullHeight ? styles.full : ''} ${variantClosing} ${className ?? ''}`}
         onClick={(e) => e.stopPropagation()}
         role="dialog"
         aria-modal="true"
+        aria-hidden={closing || undefined}
       >
         {variant === 'sheet' && <div className={styles.grabber} />}
         {titleNode ? <div className={styles.titleNode}>{titleNode}</div> : title ? <div className={styles.title}>{title}</div> : null}

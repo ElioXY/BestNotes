@@ -1,6 +1,8 @@
 import { useEffect, useImperativeHandle, useRef, forwardRef, type CSSProperties } from 'react';
 import type { Page } from '../types';
 import { InkEngine, type PagePatch, type ToolState } from '../ink/engine';
+import type { RulerGuide } from '../ink/ruler';
+import { RulerOverlay } from './RulerOverlay';
 
 export interface InkPageHandle {
   renderToCanvas: (scale?: number) => HTMLCanvasElement;
@@ -11,6 +13,11 @@ interface Props {
   page: Page;
   tool: ToolState;
   palmRejection: boolean;
+  /** Disables pointer input (for example a PDF in eye/read mode). */
+  readOnly?: boolean;
+  /** Visible ruler on this page; strokes drawn on its body snap to a straight line. */
+  rulerGuide?: RulerGuide | null;
+  onRulerChange?: (ruler: RulerGuide) => void;
   onCommit: (patch: PagePatch) => void;
   onRequestText: (x: number, y: number) => void;
   onTapText?: (id: string | null) => void;
@@ -28,7 +35,7 @@ type Drag =
  * The component owns the pointer pipeline and hands samples to the engine.
  */
 export const InkPage = forwardRef<InkPageHandle, Props>(function InkPage(
-  { page, tool, palmRejection, onCommit, onRequestText, onTapText, onSelectionChange, style },
+  { page, tool, palmRejection, readOnly = false, rulerGuide = null, onRulerChange, onCommit, onRequestText, onTapText, onSelectionChange, style },
   ref,
 ) {
   const wrapRef = useRef<HTMLDivElement>(null);
@@ -48,7 +55,8 @@ export const InkPage = forwardRef<InkPageHandle, Props>(function InkPage(
   const drag = useRef<Drag | null>(null);
   const rectRef = useRef<DOMRect | null>(null);
   const pendingResize = useRef(false);
-  const lastPenAt = useRef(0);
+  // -Infinity: a fresh page must accept touch strokes before any pen has been seen.
+  const lastPenAt = useRef(Number.NEGATIVE_INFINITY);
   const updateRef = useRef<() => void>(() => {});
 
   useImperativeHandle(ref, () => ({
@@ -111,7 +119,11 @@ export const InkPage = forwardRef<InkPageHandle, Props>(function InkPage(
 
   useEffect(() => {
     engineRef.current?.setTool(tool);
-  }, [tool.tool, tool.color, tool.width, tool.eraserMode]);
+  }, [tool.tool, tool.color, tool.width, tool.eraserMode, tool.recognizeShapes]);
+
+  useEffect(() => {
+    engineRef.current?.setRulerGuide(rulerGuide);
+  }, [rulerGuide]);
 
   const pagePoint = (e: { clientX: number; clientY: number }) => {
     const rect = rectRef.current ?? liveRef.current!.getBoundingClientRect();
@@ -132,7 +144,7 @@ export const InkPage = forwardRef<InkPageHandle, Props>(function InkPage(
 
   const handleDown = (e: React.PointerEvent) => {
     const engine = engineRef.current;
-    if (!engine) return;
+    if (!engine || readOnly) return;
     const t = toolRef.current.tool;
     const now = performance.now();
     if (e.pointerType === 'pen') lastPenAt.current = now;
@@ -235,7 +247,7 @@ export const InkPage = forwardRef<InkPageHandle, Props>(function InkPage(
         position: 'relative',
         width: '100%',
         aspectRatio: `${size.w} / ${size.h}`,
-        touchAction: tool.tool === 'text' ? 'pan-y' : 'none',
+        touchAction: readOnly || tool.tool === 'text' ? 'pan-y' : 'none',
         ...style,
       }}
     >
@@ -248,8 +260,8 @@ export const InkPage = forwardRef<InkPageHandle, Props>(function InkPage(
           inset: 0,
           width: '100%',
           height: '100%',
-          touchAction: tool.tool === 'text' ? 'pan-y' : 'none',
-          pointerEvents: tool.tool === 'text' ? 'none' : 'auto',
+          touchAction: readOnly || tool.tool === 'text' ? 'pan-y' : 'none',
+          pointerEvents: readOnly || tool.tool === 'text' ? 'none' : 'auto',
         }}
         onPointerDown={handleDown}
         onPointerMove={handleMove}
@@ -258,7 +270,7 @@ export const InkPage = forwardRef<InkPageHandle, Props>(function InkPage(
         onLostPointerCapture={(e) => finish(e, true)}
         onContextMenu={(e) => e.preventDefault()}
       />
-      {tool.tool === 'text' && (
+      {tool.tool === 'text' && !readOnly && (
         <div
           style={{ position: 'absolute', inset: 0, touchAction: 'pan-y' }}
           onPointerDown={(e) => {
@@ -269,6 +281,9 @@ export const InkPage = forwardRef<InkPageHandle, Props>(function InkPage(
             engine.pointerDown(p.x, p.y, e.pressure, 'touch');
           }}
         />
+      )}
+      {rulerGuide && !readOnly && onRulerChange && (
+        <RulerOverlay ruler={rulerGuide} pageW={size.w} pageH={size.h} onChange={onRulerChange} />
       )}
     </div>
   );

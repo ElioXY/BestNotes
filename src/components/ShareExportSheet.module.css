@@ -1,3 +1,14 @@
+@keyframes option-in {
+  from {
+    opacity: 0;
+    translate: 0 12px;
+  }
+  to {
+    opacity: 1;
+    translate: 0 0;
+  }
+}
+
 .options {
   display: flex;
   flex-direction: column;
@@ -6,6 +17,12 @@
 }
 
 .option {
+  animation: option-in 340ms var(--ease-out) both;
+  transition:
+    translate 170ms var(--ease-out),
+    scale 170ms var(--ease-out),
+    box-shadow 180ms ease,
+    background-color 160ms ease;
   display: flex;
   align-items: center;
   gap: 14px;
@@ -14,6 +31,24 @@
   background: var(--card);
   box-shadow: var(--shadow-card);
   text-align: left;
+}
+.option:nth-child(2) {
+  animation-delay: 45ms;
+}
+.option:nth-child(3) {
+  animation-delay: 90ms;
+}
+.option:nth-child(4) {
+  animation-delay: 135ms;
+}
+.option:nth-child(n + 5) {
+  animation-delay: 180ms;
+}
+@media (hover: hover) and (pointer: fine) {
+  .option:hover {
+    translate: 0 -2px;
+    box-shadow: 0 10px 24px rgba(74, 52, 22, 0.12);
+  }
 }
 .option:active {
   background: var(--fill);

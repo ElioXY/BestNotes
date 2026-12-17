@@ -1,0 +1,242 @@
+@keyframes pomo-breathe {
+  0%,
+  100% {
+    scale: 1;
+  }
+  50% {
+    scale: 1.025;
+  }
+}
+
+@keyframes pomo-state {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.55;
+  }
+}
+
+.mini {
+  position: fixed;
+  left: 12px;
+  top: calc(env(safe-area-inset-top) + 180px + var(--tabs-h, 0px));
+  z-index: 56;
+  width: 168px;
+  padding: 9px 10px 10px;
+  border-radius: 16px;
+  background: var(--bg-elevated);
+  color: var(--label);
+  box-shadow:
+    0 12px 30px rgba(20, 35, 66, 0.2),
+    0 1px 3px rgba(20, 35, 66, 0.12),
+    0 0 0 0.5px rgba(0, 0, 0, 0.06);
+  animation: mini-in 240ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@keyframes mini-in {
+  from {
+    opacity: 0;
+    transform: translateY(-8px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-family: var(--font-display);
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--label-secondary);
+  letter-spacing: 0.1px;
+}
+
+.close {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--label-tertiary);
+  background: var(--fill);
+}
+
+.close svg {
+  transition: rotate 200ms var(--ease-out);
+}
+
+.close:hover svg {
+  rotate: 90deg;
+}
+
+.clock {
+  animation: pomo-breathe 3.2s ease-in-out infinite;
+  transform-origin: left center;
+}
+
+.stateOn {
+  animation: pomo-state 1.8s ease-in-out infinite;
+}
+
+.modeBtn,
+.playBtn,
+.resetBtn {
+  transition:
+    background-color 160ms ease,
+    color 160ms ease,
+    scale 150ms var(--ease-out),
+    box-shadow 180ms ease;
+}
+
+.playBtn:hover {
+  translate: 0 -1px;
+  box-shadow: 0 6px 14px rgba(20, 35, 66, 0.24);
+}
+
+.close:hover,
+.close:active {
+  color: var(--label);
+}
+
+.clockRow {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px;
+  margin-top: 4px;
+}
+
+.clock {
+  font-family: var(--font-display);
+  font-size: 28px;
+  font-weight: 700;
+  letter-spacing: -0.8px;
+  line-height: 1.05;
+  font-variant-numeric: tabular-nums;
+}
+
+.stateOn,
+.stateOff {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.2px;
+  padding: 2px 6px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
+.stateOn {
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  color: var(--accent);
+}
+
+.stateOff {
+  background: var(--fill);
+  color: var(--label-secondary);
+}
+
+.track {
+  margin-top: 7px;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--fill);
+  overflow: hidden;
+}
+
+.fill {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, var(--amber), var(--accent));
+  transition: width 400ms linear;
+}
+
+.controls {
+  margin-top: 8px;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.modeBtn {
+  height: 30px;
+  padding: 0 8px;
+  border-radius: 9px;
+  background: var(--fill);
+  color: var(--label-secondary);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.modeBtn:hover,
+.modeBtn:active {
+  color: var(--label);
+}
+
+.playBtn {
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--label);
+  color: var(--bg-elevated);
+  flex: none;
+}
+
+.resetBtn {
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--label-secondary);
+  background: var(--fill);
+}
+
+.resetBtn:hover,
+.resetBtn:active {
+  color: var(--label);
+}
+
+@media (max-width: 759px) {
+  .mini {
+    width: 158px;
+    top: calc(env(safe-area-inset-top) + 178px + var(--tabs-h, 0px));
+  }
+
+  .playBtn {
+    width: 36px;
+    height: 36px;
+  }
+
+  .modeBtn {
+    height: 34px;
+  }
+
+  .resetBtn {
+    width: 34px;
+    height: 34px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mini {
+    animation: none;
+  }
+}

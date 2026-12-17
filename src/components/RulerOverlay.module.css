@@ -1,0 +1,173 @@
+.grip svg,
+.rotate svg {
+  transition:
+    rotate 220ms var(--ease-out),
+    scale 180ms var(--ease-out);
+}
+
+.grip:hover svg {
+  scale: 1.1;
+}
+
+.rotate:hover svg {
+  rotate: 90deg;
+}
+
+.root {
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
+  overflow: hidden;
+  border-radius: 5px;
+}
+
+.ruler {
+  position: absolute;
+  transform-origin: 50% 50%;
+  will-change: transform;
+  pointer-events: none;
+}
+
+.shell {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  animation: ruler-in 260ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@keyframes ruler-in {
+  from {
+    opacity: 0;
+    transform: translateY(-8px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.face {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: 5px;
+  background:
+    linear-gradient(180deg, rgba(255, 247, 218, 0.84) 0%, rgba(252, 228, 156, 0.72) 42%, rgba(245, 202, 106, 0.64) 100%);
+  border: 1px solid rgba(134, 92, 22, 0.48);
+  box-shadow:
+    0 10px 24px rgba(72, 45, 8, 0.22),
+    0 1px 2px rgba(72, 45, 8, 0.2),
+    inset 0 1px 0 rgba(255, 255, 255, 0.72),
+    inset 0 -8px 14px rgba(173, 119, 28, 0.16);
+  backdrop-filter: blur(1px);
+  -webkit-backdrop-filter: blur(1px);
+}
+
+.ticks {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.ticks line {
+  stroke: rgba(94, 61, 12, 0.72);
+  stroke-width: 3;
+}
+
+.ticks text {
+  fill: rgba(94, 61, 12, 0.82);
+  font-family: ui-rounded, 'SF Pro Rounded', -apple-system, 'Segoe UI', sans-serif;
+  font-size: 32px;
+  font-weight: 600;
+}
+
+.grip,
+.rotate {
+  pointer-events: auto;
+  touch-action: none;
+  display: grid;
+  place-items: center;
+  transition:
+    background 150ms ease,
+    color 150ms ease,
+    box-shadow 180ms ease,
+    scale 130ms ease;
+}
+
+.grip::before,
+.rotate::before {
+  content: '';
+  position: absolute;
+  inset: -8px;
+  border-radius: 12px;
+}
+
+.grip {
+  position: absolute;
+  left: 6px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 28px;
+  height: 58%;
+  min-height: 22px;
+  border-radius: 7px;
+  background: rgba(110, 72, 12, 0.16);
+  color: #6b4a18;
+  cursor: grab;
+}
+
+.grip:hover {
+  background: rgba(110, 72, 12, 0.26);
+}
+
+.grip:active {
+  cursor: grabbing;
+  scale: 0.94;
+}
+
+.rotate {
+  position: absolute;
+  right: -14px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, 0.92);
+  background: var(--gn-blue, #2f5da8);
+  color: #fff;
+  cursor: grab;
+  box-shadow:
+    0 4px 10px rgba(15, 35, 70, 0.34),
+    0 1px 2px rgba(15, 35, 70, 0.25);
+}
+
+.rotate:hover {
+  background: var(--gn-blue-deep, #234a8a);
+  box-shadow:
+    0 6px 14px rgba(15, 35, 70, 0.4),
+    0 1px 2px rgba(15, 35, 70, 0.25);
+}
+
+.rotate:active {
+  cursor: grabbing;
+  scale: 0.92;
+}
+
+.grip:focus-visible,
+.rotate:focus-visible {
+  outline: 2px solid var(--gn-blue, #2f5da8);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .shell {
+    animation: none;
+  }
+}

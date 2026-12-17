@@ -2,6 +2,9 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AtSign,
   ChevronDown,
+  Eye,
+  GraduationCap,
+  PenLine,
   ChevronLeft,
   Grid3X3,
   Highlighter,
@@ -16,11 +19,10 @@ import {
   Shapes,
   Share,
   Sparkles,
+  Square,
   SquarePen,
   Keyboard,
   X,
-  PanelBottomClose,
-  PanelBottomOpen,
 } from 'lucide-react';
 import { useLibrary } from '../store/library';
 import { useUI } from '../store/ui';
@@ -30,10 +32,20 @@ import { PdfBackground } from '../components/PdfBackground';
 import { PagePanel } from '../components/PagePanel';
 import { PageNavigator } from '../components/PageNavigator';
 import { InkToolbar } from '../components/InkToolbar';
+import { NotebookTabs } from '../components/NotebookTabs';
 import { ToolbarSheet } from '../components/ToolbarSheet';
+import { ColorPaletteSheet } from '../components/ColorPaletteSheet';
 import { SettingsSheet } from '../components/SettingsSheet';
 import { ShareExportSheet } from '../components/ShareExportSheet';
 import { AIChatSheet } from '../components/AIChatSheet';
+import { StudyToolsSheet } from '../components/StudyToolsSheet';
+import { BrowserWindow } from '../components/BrowserWindow';
+import { YouTubeSheet } from '../components/YouTubeSheet';
+import { YouTubeMini } from '../components/YouTubeMini';
+import { MiniPomodoro } from '../components/MiniPomodoro';
+import { RecordingChips } from '../components/RecordingChips';
+import { formatClock } from '../study/model';
+import { useFocus } from '../store/focus';
 import { ContextMenu } from '../components/ContextMenu';
 import { Modal } from '../components/Modal';
 import { Markdown } from '../components/Markdown';
@@ -43,17 +55,30 @@ import { circleStroke, arrowStroke, lineStroke } from '../pdf/shapes';
 import { haptic } from '../native/shell';
 import { PAPER_LABELS, BACKGROUNDS, drawPaper } from '../ink/paper';
 import { applyRedo, applyUndo, HISTORY_LIMIT } from '../ink/history';
-import type { InkStroke, PaperStyle, Page, StrokeHistoryEntry, Tool } from '../types';
+import { clampRuler, defaultRuler, type RulerGuide } from '../ink/ruler';
+import type { AudioRecording, InkStroke, PaperStyle, Page, StrokeHistoryEntry, Tool } from '../types';
 import styles from './NotebookView.module.css';
 
 type ScrollMode = 'continuous' | 'paged';
+
+const rulerPageSize = (orientation?: Page['orientation']) =>
+  orientation === 'landscape' ? { w: 1754, h: 1240 } : { w: 1240, h: 1754 };
 
 const HIGHLIGHT_PRESETS = ['#FFE45C', '#A8F0A0', '#9EE6FF', '#FFB3D1'];
 
 /** Thumbnails are skipped for long documents to keep scrolling at 60fps. */
 const PREVIEW_LIMIT = 24;
 
-export function NotebookView({ notebookId }: { notebookId: string }) {
+export function NotebookView({
+  notebookId,
+  embedded = false,
+  onExitSplit,
+}: {
+  notebookId: string;
+  /** Rendered inside one half of the split view. */
+  embedded?: boolean;
+  onExitSplit?: () => void;
+}) {
   const notebooks = useLibrary((s) => s.notebooks);
   const pages = useLibrary((s) => s.pages);
   const renameNotebook = useLibrary((s) => s.updateNotebook);
@@ -61,11 +86,19 @@ export function NotebookView({ notebookId }: { notebookId: string }) {
   const settings = useUI((s) => s.settings);
   const setSettings = useUI((s) => s.setSettings);
   const back = useUI((s) => s.back);
+  const navigate = useUI((s) => s.navigate);
+  const setTabPage = useUI((s) => s.setTabPage);
   const toast = useUI((s) => s.toast);
   const [index, setIndex] = useState(() => {
-    const nb = useLibrary.getState().notebooks[notebookId];
-    const first = nb?.pageIds[0];
-    return Math.max(0, nb ? nb.pageIds.indexOf(first ?? '') : 0);
+    const current = useLibrary.getState().notebooks[notebookId];
+    if (!current) return 0;
+    const ui = useUI.getState();
+    const wanted = embedded
+      ? undefined
+      : ui.tabs.find((t) => t.notebookId === notebookId)?.pageId ??
+        (ui.route.name === 'notebook' ? ui.route.pageId : undefined);
+    const found = wanted ? current.pageIds.indexOf(wanted) : -1;
+    return found >= 0 ? found : 0;
   });
   const [mode, setMode] = useState<ScrollMode>('continuous');
   const [tool, setTool] = useState<Tool>(settings.tool ?? 'pen');
@@ -76,6 +109,7 @@ export function NotebookView({ notebookId }: { notebookId: string }) {
   const [chatContext, setChatContext] = useState<'notebook' | 'page' | 'pdf'>('notebook');
   const [hideBars, setHideBars] = useState(false);
   const [showToolbarSheet, setShowToolbarSheet] = useState(false);
+  const [showPalette, setShowPalette] = useState(false);
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
   const [textDraft, setTextDraft] = useState<{ page: Page; x: number; y: number; id?: string; value: string } | null>(null);
   const [titleEdit, setTitleEdit] = useState(false);
@@ -83,41 +117,80 @@ export function NotebookView({ notebookId }: { notebookId: string }) {
   const [pdfPen, setPdfPen] = useState(true);
   const [search, setSearch] = useState<{ open: boolean; query: string } | null>(null);
   const [searchTab, setSearchTab] = useState<'notes' | 'outline'>('notes');
-  const [zoom, setZoom] = useState<{ open: boolean; pageId: string } | null>(null);
   const [stickerPicker, setStickerPicker] = useState(false);
   const [recording, setRecording] = useState(false);
+  const [recElapsed, setRecElapsed] = useState(0);
+  const [browserOpen, setBrowserOpen] = useState(false);
+  const [ytId, setYtId] = useState<string | null>(null);
+  const [ytPicker, setYtPicker] = useState(false);
+  const [studyOpen, setStudyOpen] = useState(false);
+  const [pomodoroOn, setPomodoroOn] = useState(() => useFocus.getState().endsAt != null);
   const [paperPicker, setPaperPicker] = useState(false);
   const [aiBusy, setAiBusy] = useState<string | null>(null);
   const [aiResult, setAiResult] = useState<{ title: string; text: string; append: boolean } | null>(null);
   const [selectionCount, setSelectionCount] = useState(0);
+  const [rulerOn, setRulerOn] = useState(false);
+  const [ruler, setRuler] = useState<RulerGuide>(() => defaultRuler(1240, 1754));
 
   const scrollRef = useRef<HTMLDivElement>(null);
   const pageRefs = useRef<Record<string, HTMLDivElement | null>>({});
   const inkRefs = useRef<Record<string, InkPageHandle | null>>({});
   const recorder = useRef<MediaRecorder | null>(null);
+  const recStream = useRef<MediaStream | null>(null);
+  const recChunks = useRef<Blob[]>([]);
+  const recStartedAt = useRef(0);
+  const recPageId = useRef<string | null>(null);
+  const recCancelled = useRef(false);
 
   const nb = notebooks[notebookId];
   const pageList = useMemo(() => (nb ? nb.pageIds.map((id) => pages[id]).filter(Boolean) : []), [nb, pages]);
 
+  const initialIndexRef = useRef(index);
   useEffect(() => {
-    if (!nb) return;
-    const current = pageList[index];
-    if (current && mode === 'continuous') {
-      // keep the index in sync on first render
-    }
-  }, [nb, index, mode, pageList]);
-
-  useEffect(() => {
-    const closeZoom = () => document.dispatchEvent(new CustomEvent('bestnotes:zoom-page'));
-    document.addEventListener('bestnotes:zoom-page', closeZoom);
-    return () => document.removeEventListener('bestnotes:zoom-page', closeZoom);
+    if (mode !== 'continuous' || initialIndexRef.current <= 0) return;
+    // Restore the page saved in the tab once the scroll container exists.
+    const frame = requestAnimationFrame(() => {
+      const target = pageList[initialIndexRef.current];
+      const el = target ? pageRefs.current[target.id] : null;
+      el?.scrollIntoView({ block: 'start' });
+    });
+    return () => cancelAnimationFrame(frame);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {
-    const openZoom = () => setZoom({ open: true, pageId: pageList[index]?.id ?? '' });
-    document.addEventListener('bestnotes:zoom-page', openZoom);
-    return () => document.removeEventListener('bestnotes:zoom-page', openZoom);
-  }, [index, pageList]);
+    if (embedded) return;
+    const page = pageList[index];
+    if (page) setTabPage(notebookId, page.id);
+  }, [embedded, notebookId, pageList, index, setTabPage]);
+
+  const rulerPage = pageList[Math.min(index, pageList.length - 1)];
+  useEffect(() => {
+    if (!rulerOn) return;
+    const dims = rulerPageSize(rulerPage?.orientation);
+    setRuler((r) => clampRuler(r, dims.w, dims.h));
+  }, [rulerOn, rulerPage?.id, rulerPage?.orientation]);
+
+  useEffect(() => {
+    if (!recording) return;
+    const id = window.setInterval(() => setRecElapsed(Math.floor((Date.now() - recStartedAt.current) / 1000)), 500);
+    return () => window.clearInterval(id);
+  }, [recording]);
+
+  useEffect(() => {
+    return () => {
+      recCancelled.current = true;
+      const rec = recorder.current;
+      if (rec && rec.state !== 'inactive') {
+        try {
+          rec.stop();
+        } catch {
+          /* already stopped */
+        }
+      }
+      recStream.current?.getTracks().forEach((t) => t.stop());
+    };
+  }, []);
 
   if (!nb) {
     return (
@@ -136,7 +209,7 @@ export function NotebookView({ notebookId }: { notebookId: string }) {
   const highlighterWidth = settings.highlighterWidth;
 
   const toolState = {
-    tool: (tool === 'image' ? 'pen' : tool) as any,
+    tool: tool === 'image' ? ('pen' as const) : tool,
     color:
       tool === 'highlighter'
         ? highlighterColor
@@ -144,15 +217,41 @@ export function NotebookView({ notebookId }: { notebookId: string }) {
           ? '#007AFF'
           : tool === 'tape'
             ? '#B7E3FF'
-            : penColor,
-    width: tool === 'highlighter' ? highlighterWidth : tool === 'eraser' ? 26 : tool === 'tape' ? 34 : penWidth,
+            : tool === 'laser'
+              ? '#FF3B30'
+              : penColor,
+    width:
+      tool === 'highlighter'
+        ? highlighterWidth
+        : tool === 'eraser'
+          ? 26
+          : tool === 'tape'
+            ? 34
+            : tool === 'laser'
+              ? 6
+              : penWidth,
     eraserMode: settings.eraserMode,
+    recognizeShapes: settings.shapeRecognition !== false,
   };
 
   const setToolPersistent = (t: Tool) => {
     setTool(t);
     setSettings({ tool: t });
     haptic('light');
+  };
+
+  const toggleRuler = () => {
+    if (rulerOn) {
+      setRulerOn(false);
+      haptic('light');
+      return;
+    }
+    const dims = rulerPageSize(currentPage?.orientation);
+    setRuler(defaultRuler(dims.w, dims.h));
+    setRulerOn(true);
+    if (tool !== 'pen' && tool !== 'highlighter' && tool !== 'tape') setToolPersistent('pen');
+    haptic('light');
+    toast('Regla lista: muévela con el asa, gírala y dibuja encima para trazar líneas rectas');
   };
 
   const commit = (page: Page, patch: { addStrokes?: InkStroke[]; removeStrokeIds?: string[]; strokes?: InkStroke[] }) => {
@@ -248,43 +347,116 @@ export function NotebookView({ notebookId }: { notebookId: string }) {
     }
   };
 
+  const blobToDataUrl = (blob: Blob) =>
+    new Promise<string>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result as string);
+      reader.onerror = () => reject(reader.error);
+      reader.readAsDataURL(blob);
+    });
+
+  const finalizeRecording = async () => {
+    const chunks = recChunks.current;
+    recChunks.current = [];
+    recStream.current?.getTracks().forEach((t) => t.stop());
+    recStream.current = null;
+    recorder.current = null;
+    const duration = Math.max(1, Math.round((Date.now() - recStartedAt.current) / 1000));
+    const cancelled = recCancelled.current;
+    const pageId = recPageId.current;
+    recPageId.current = null;
+    setRecording(false);
+    setRecElapsed(0);
+    if (cancelled) return;
+    if (!pageId || !chunks.length) {
+      toast('No se grabó audio. Inténtalo otra vez.', 'error');
+      return;
+    }
+    try {
+      const blob = new Blob(chunks, { type: chunks[0]?.type || 'audio/webm' });
+      const dataUrl = await blobToDataUrl(blob);
+      const base = useLibrary.getState().pages[pageId];
+      if (!base) return;
+      const stamp = new Date().toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' });
+      const item: AudioRecording = {
+        id: crypto.randomUUID(),
+        title: `Clase · ${stamp}`,
+        dataUrl,
+        duration,
+        createdAt: Date.now(),
+      };
+      updatePage({ ...base, recordings: [...(base.recordings ?? []), item] });
+      useUI.getState().markDirty();
+      toast('Grabación guardada en la página', 'success');
+    } catch {
+      toast('No se pudo guardar la grabación.', 'error');
+    }
+  };
+
   const startRecording = async () => {
+    if (recording) return;
+    const page = currentPage;
+    if (!page) return;
+    if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
+      toast('Este dispositivo no permite grabar audio.', 'error');
+      return;
+    }
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      const chunks: Blob[] = [];
       const rec = new MediaRecorder(stream);
+      recStream.current = stream;
       recorder.current = rec;
-      setRecording(true);
-      rec.ondataavailable = (e) => e.data.size && chunks.push(e.data);
-      rec.onstop = async () => {
-        stream.getTracks().forEach((t) => t.stop());
-        setRecording(false);
-        const blob = new Blob(chunks, { type: chunks[0]?.type || 'audio/webm' });
-        const b64 = await new Promise<string>((res) => {
-          const r = new FileReader();
-          r.onload = () => res((r.result as string).split(',')[1]);
-          r.readAsDataURL(blob);
-        });
-        const src = `data:${blob.type};base64,${b64}`;
-        const page = pageList[index];
-        if (page) {
-          const stamp = new Date().toLocaleTimeString('es-ES');
-          const images = [
-            ...page.images,
-            { id: crypto.randomUUID(), x: 180, y: 260 + page.images.length * 120, width: 300, height: 74, src: '', audio: src },
-          ];
-          updatePage({ ...page, images, texts: [...page.texts, { id: crypto.randomUUID(), x: 200, y: 270 + (page.images.length) * 120, width: 260, text: `🎙 Nota de voz · ${stamp}`, fontSize: 18, color: '#1C1C1E', font: 'system' }] });
-        }
-        toast('Nota de voz añadida', 'success');
+      recChunks.current = [];
+      recPageId.current = page.id;
+      recStartedAt.current = Date.now();
+      recCancelled.current = false;
+      rec.ondataavailable = (e) => {
+        if (e.data.size) recChunks.current.push(e.data);
       };
-      rec.start();
+      rec.onstop = () => {
+        void finalizeRecording();
+      };
+      rec.onerror = () => {
+        toast('Error al grabar audio.', 'error');
+        recStream.current?.getTracks().forEach((t) => t.stop());
+        recStream.current = null;
+        recorder.current = null;
+        setRecording(false);
+        setRecElapsed(0);
+      };
+      rec.start(250);
+      setRecElapsed(0);
+      setRecording(true);
+      toast('Grabando clase…');
     } catch {
       toast('Micrófono no disponible. Revisa los permisos de la app.', 'error');
       setRecording(false);
     }
   };
 
-  const stopRecording = () => recorder.current?.stop();
+  const stopRecording = () => {
+    const rec = recorder.current;
+    recCancelled.current = false;
+    if (rec && rec.state !== 'inactive') {
+      try {
+        rec.stop();
+      } catch {
+        rec.stream.getTracks().forEach((t) => t.stop());
+        recorder.current = null;
+        recStream.current = null;
+        setRecording(false);
+        setRecElapsed(0);
+      }
+    }
+  };
+
+  const deleteRecording = (pageId: string, recId: string) => {
+    const base = useLibrary.getState().pages[pageId];
+    if (!base) return;
+    updatePage({ ...base, recordings: (base.recordings ?? []).filter((r) => r.id !== recId) });
+    useUI.getState().markDirty();
+    toast('Grabación eliminada');
+  };
 
   const scanDocument = async () => {
     try {
@@ -405,10 +577,15 @@ export function NotebookView({ notebookId }: { notebookId: string }) {
     : [];
 
   return (
-    <div className={styles.root}>
+    <div className={`${styles.root} ${embedded ? styles.embedded : styles.withTabs}`}>
+      {!embedded && <NotebookTabs activeId={notebookId} />}
       <header className={styles.header}>
-        <button className={styles.backBtn} onClick={back} aria-label="Volver">
-          <ChevronLeft size={22} />
+        <button
+          className={styles.backBtn}
+          onClick={embedded ? onExitSplit ?? back : back}
+          aria-label={embedded ? 'Cerrar vista dividida' : 'Volver'}
+        >
+          {embedded ? <X size={20} /> : <ChevronLeft size={22} />}
         </button>
         <div className={styles.titleArea}>
           {titleEdit ? (
@@ -457,10 +634,11 @@ export function NotebookView({ notebookId }: { notebookId: string }) {
           </button>
           <button
             className={styles.headBtn}
-            onClick={() => setHideBars(!hideBars)}
-            aria-label={hideBars ? 'Mostrar barra de herramientas' : 'Ocultar barra de herramientas'}
+            onClick={() => setStudyOpen(true)}
+            aria-label="Herramientas de estudio"
+            title="Herramientas de estudio"
           >
-            {hideBars ? <PanelBottomOpen size={19} /> : <PanelBottomClose size={19} />}
+            <GraduationCap size={19} />
           </button>
           <button className={styles.headBtn} onClick={(e) => setMenu({ x: e.clientX, y: e.clientY })} aria-label="Más">
             <MoreHorizontal size={20} />
@@ -507,15 +685,23 @@ export function NotebookView({ notebookId }: { notebookId: string }) {
               {showPreview ? (
                 <div className={styles.pageCard}>
                   {page.kind === 'pdf' && page.pdfId && (
-                    <PdfBackground pdfId={page.pdfId} pageIndex={page.pdfPage ?? 0} rotation={page.rotation ?? 0} opacity={pdfPen ? (tool === 'pen' || tool === 'highlighter' || tool === 'eraser' ? 1 : 0.85) : pdfOpacity} />
+                    <PdfBackground
+                      pdfId={page.pdfId}
+                      pageIndex={page.pdfPage ?? 0}
+                      rotation={page.rotation ?? 0}
+                      opacity={pdfPen ? Math.min(pdfOpacity, 0.86) : pdfOpacity}
+                    />
                   )}
                   <InkPage
                     ref={(h) => {
                       inkRefs.current[page.id] = h;
                     }}
                     page={page}
-                    tool={toolState as any}
+                    tool={toolState}
                     palmRejection={settings.palmRejection}
+                    readOnly={page.kind === 'pdf' && !pdfPen}
+                    rulerGuide={rulerOn && page.id === currentPage?.id ? ruler : null}
+                    onRulerChange={page.id === currentPage?.id ? setRuler : undefined}
                     onCommit={(patch) => commit(page, patch)}
                     onSelectionChange={setSelectionCount}
                     onRequestText={(x, y) => setTextDraft({ page, x, y, value: '' })}
@@ -525,12 +711,21 @@ export function NotebookView({ notebookId }: { notebookId: string }) {
                       if (t) setTextDraft({ page, x: t.x, y: t.y, id, value: t.text });
                     }}
                   />
+                  <RecordingChips page={page} onDelete={(recId) => deleteRecording(page.id, recId)} />
                   {settings.showPageNumbers && mode === 'continuous' && <span className={styles.folio}>{realIndex + 1}</span>}
                   {page.kind === 'pdf' && (
                     <div className={styles.pdfBadge}>
                       <ScanText size={12} /> PDF · {(page.pdfPage ?? 0) + 1}
-                      <button onClick={() => setPdfPen(!pdfPen)} style={{ marginLeft: 6 }}>
-                        {pdfPen ? '✏️' : '👁'}
+                      <button
+                        type="button"
+                        className={styles.pdfToggle}
+                        onClick={() => setPdfPen(!pdfPen)}
+                        aria-label={pdfPen ? 'Modo lápiz sobre el PDF' : 'Modo ojo, solo lectura del PDF'}
+                        aria-pressed={pdfPen}
+                        title={pdfPen ? 'Modo lápiz: escribe sobre el PDF. Toca para pasar a modo ojo.' : 'Modo ojo: solo lectura. Toca para escribir sobre el PDF.'}
+                      >
+                        {pdfPen ? <PenLine size={12} aria-hidden="true" /> : <Eye size={13} aria-hidden="true" />}
+                        <span>{pdfPen ? 'Lápiz' : 'Ojo'}</span>
                       </button>
                     </div>
                   )}
@@ -551,12 +746,15 @@ export function NotebookView({ notebookId }: { notebookId: string }) {
         <>
           <InkToolbar
             tool={tool}
+            rulerOn={rulerOn}
+            onToggleRuler={toggleRuler}
             color={penColor}
             penWidth={penWidth}
             highlighterColor={highlighterColor}
             highlighterWidth={highlighterWidth}
             enableLasso={settings.enableLasso}
             enableTape={settings.enableTape}
+            embedded={embedded}
             selectionCount={selectionCount}
             onDeleteSelection={() => {
               const page = currentPage;
@@ -573,10 +771,10 @@ export function NotebookView({ notebookId }: { notebookId: string }) {
             onInsertSticker={() => setStickerPicker(true)}
             onCameraScan={scanDocument}
             tools={settings.toolbar.tools}
-            x={settings.toolbar.x}
-            y={settings.toolbar.y}
-            onMove={(x, y) => setSettings({ toolbar: { ...settings.toolbar, x, y } })}
+            customPenColors={settings.customColors.pen}
+            customHighlighterColors={settings.customColors.highlighter}
             onCustomize={() => setShowToolbarSheet(true)}
+            onOpenPalette={() => setShowPalette(true)}
             canUndo={canUndo}
             canRedo={canRedo}
             onUndo={undoStroke}
@@ -591,14 +789,17 @@ export function NotebookView({ notebookId }: { notebookId: string }) {
       )}
 
       {/* AI floating button */}
-      <button className={styles.aiFab} onClick={() => setShowChat(true)} aria-label="IA">
-        <Sparkles size={20} />
-      </button>
+      {!embedded && (
+        <button className={styles.aiFab} onClick={() => setShowChat(true)} aria-label="IA">
+          <Sparkles size={20} />
+        </button>
+      )}
 
       {/* Page panel / sheets */}
       <PagePanel notebookId={nb.id} pageIds={nb.pageIds} currentIndex={index} open={showPanel} onClose={() => setShowPanel(false)} onSelect={goTo} />
       <SettingsSheet open={showSettings} onClose={() => setShowSettings(false)} />
       <ToolbarSheet open={showToolbarSheet} onClose={() => setShowToolbarSheet(false)} />
+      <ColorPaletteSheet open={showPalette} onClose={() => setShowPalette(false)} />
       <ShareExportSheet open={showShare} onClose={() => setShowShare(false)} notebookId={nb.id} />
       <AIChatSheet
         open={showChat}
@@ -650,11 +851,6 @@ export function NotebookView({ notebookId }: { notebookId: string }) {
             action: () => void runAi('translate'),
           },
           {
-            label: 'Zoom de la página',
-            icon: <ScanText size={17} />,
-            action: () => setZoom({ open: true, pageId: currentPage?.id ?? '' }),
-          },
-          {
             label: 'Bloquear cuaderno',
             icon: <Lock size={17} />,
             action: () => toast('Protección con Face ID disponible en la próxima actualización'),
@@ -679,7 +875,9 @@ export function NotebookView({ notebookId }: { notebookId: string }) {
         <div className={styles.textOptions}>
           {(['hand', 'system', 'serif', 'mono'] as const).map((f) => (
             <button
-              className={styles.chip}
+              type="button"
+              className={`${styles.chip} ${settings.handwritingFont === f ? styles.chipActive : ''}`}
+              aria-pressed={settings.handwritingFont === f}
               onClick={() =>
                 setSettings({
                   handwritingFont: f,
@@ -713,7 +911,7 @@ export function NotebookView({ notebookId }: { notebookId: string }) {
               const value = textDraft.value;
               let texts = page.texts;
               if (textDraft.id) {
-                texts = texts.map((t) => (t.id === textDraft.id ? { ...t, text: value } : t));
+                texts = texts.map((t) => (t.id === textDraft.id ? { ...t, text: value, font: settings.handwritingFont } : t));
               } else if (value.trim()) {
                 texts = [
                   ...texts,
@@ -826,22 +1024,6 @@ export function NotebookView({ notebookId }: { notebookId: string }) {
         </>
       )}
 
-      {/* Zoom (Single Page view) */}
-      <Modal open={!!zoom?.open} onClose={() => setZoom(null)} fullHeight variant="sheet" title="Vista de página única">
-        <div className={styles.singlePage}>
-          {currentPage && (
-            <InkPage
-              page={currentPage}
-              tool={toolState as any}
-              palmRejection={settings.palmRejection}
-              onCommit={(patch) => commit(currentPage, patch)}
-              onRequestText={(x, y) => setTextDraft({ page: currentPage, x, y, value: '' })}
-              style={{ boxShadow: '0 8px 30px rgba(0,0,0,0.18)' }}
-            />
-          )}
-        </div>
-      </Modal>
-
       {/* Paper picker */}
       <Modal open={paperPicker} onClose={() => setPaperPicker(false)} title="Papel">
         <div className={styles.paperGrid}>
@@ -904,6 +1086,78 @@ export function NotebookView({ notebookId }: { notebookId: string }) {
           <Sparkles size={18} /> Generando con IA…
         </div>
       )}
+
+      {recording && (
+        <div className={styles.recPill} role="status" aria-live="polite">
+          <span className={styles.recDot} aria-hidden="true" />
+          <span className={styles.recText}>Grabando clase · {formatClock(recElapsed)}</span>
+          <button type="button" className={styles.recStop} onClick={stopRecording}>
+            <Square size={12} fill="currentColor" aria-hidden="true" /> Detener
+          </button>
+        </div>
+      )}
+
+      {pomodoroOn && <MiniPomodoro onClose={() => setPomodoroOn(false)} />}
+
+      {ytId && <YouTubeMini id={ytId} onClose={() => setYtId(null)} onChange={() => setYtPicker(true)} />}
+
+      {browserOpen && (
+        <BrowserWindow
+          onClose={() => setBrowserOpen(false)}
+          onOpenYouTube={(id) => {
+            setYtId(id);
+            setBrowserOpen(false);
+          }}
+        />
+      )}
+
+      <YouTubeSheet
+        open={ytPicker}
+        currentId={ytId}
+        onClose={() => setYtPicker(false)}
+        onPlay={(id) => {
+          setYtId(id);
+          setYtPicker(false);
+        }}
+      />
+
+      <StudyToolsSheet
+        open={studyOpen}
+        onClose={() => setStudyOpen(false)}
+        notebookId={nb.id}
+        browserOn={browserOpen}
+        onBrowser={() => {
+          setBrowserOpen((v) => !v);
+          setStudyOpen(false);
+        }}
+        youTubeOn={!!ytId}
+        onYouTube={() => {
+          setStudyOpen(false);
+          if (ytId) setYtId(null);
+          else setYtPicker(true);
+        }}
+        recording={recording}
+        recElapsed={recElapsed}
+        onRecord={() => {
+          if (recording) stopRecording();
+          else {
+            setStudyOpen(false);
+            void startRecording();
+          }
+        }}
+        pomodoroOn={pomodoroOn}
+        onPomodoro={() => setPomodoroOn((v) => !v)}
+        shapeRecognition={settings.shapeRecognition !== false}
+        onShapeRecognition={() => {
+          const next = settings.shapeRecognition === false;
+          setSettings({ shapeRecognition: next });
+          toast(next ? 'Formas automáticas activadas' : 'Formas automáticas desactivadas');
+        }}
+        onOpenSplit={(otherId) => {
+          setStudyOpen(false);
+          navigate({ name: 'split', leftId: nb.id, rightId: otherId });
+        }}
+      />
 
     </div>
   );

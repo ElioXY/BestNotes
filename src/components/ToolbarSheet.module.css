@@ -1,3 +1,25 @@
+@keyframes ts-rise {
+  from {
+    opacity: 0;
+    translate: 0 10px;
+  }
+  to {
+    opacity: 1;
+    translate: 0 0;
+  }
+}
+
+@keyframes ts-pop {
+  from {
+    scale: 0.6;
+    opacity: 0;
+  }
+  to {
+    scale: 1;
+    opacity: 1;
+  }
+}
+
 .head {
   display: flex;
   align-items: center;
@@ -19,6 +41,7 @@
 }
 
 .hint {
+  animation: ts-rise 320ms var(--ease-out) 40ms both;
   margin: 2px 0 14px;
   font-size: 13px;
   line-height: 1.4;
@@ -41,6 +64,10 @@
 }
 
 .row {
+  animation: ts-rise 320ms var(--ease-out) both;
+  transition:
+    background-color 160ms ease,
+    padding-left 160ms var(--ease-out);
   width: 100%;
   display: flex;
   align-items: center;
@@ -50,11 +77,33 @@
   text-align: left;
   border-bottom: 0.5px solid var(--separator);
 }
+.row:nth-child(2) {
+  animation-delay: 30ms;
+}
+.row:nth-child(3) {
+  animation-delay: 60ms;
+}
+.row:nth-child(4) {
+  animation-delay: 90ms;
+}
+.row:nth-child(n + 5) {
+  animation-delay: 120ms;
+}
+@media (hover: hover) and (pointer: fine) {
+  .row:hover {
+    background: color-mix(in srgb, var(--label) 4%, transparent);
+    padding-left: 18px;
+  }
+  .row:hover .icon {
+    scale: 1.12;
+  }
+}
 .row:last-child {
   border-bottom: none;
 }
 
 .icon {
+  transition: scale 170ms var(--ease-spring);
   display: flex;
   color: var(--label-secondary);
   flex: none;
@@ -100,6 +149,24 @@
   background: var(--gn-blue, #2f5da8);
   border-color: var(--gn-blue, #2f5da8);
   color: #fff;
+  animation: ts-pop 260ms var(--ease-spring) both;
+}
+
+.arrow {
+  transition:
+    background-color 150ms ease,
+    translate 150ms var(--ease-out);
+}
+
+.arrow:hover:not(:disabled) {
+  background: var(--fill-strong);
+  translate: 0 -1px;
+}
+
+.plus {
+  transition:
+    background-color 150ms ease,
+    scale 150ms var(--ease-out);
 }
 
 .plus {

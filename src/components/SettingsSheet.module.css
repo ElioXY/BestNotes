@@ -1,5 +1,28 @@
+@keyframes settings-rise {
+  from {
+    opacity: 0;
+    translate: 0 12px;
+  }
+  to {
+    opacity: 1;
+    translate: 0 0;
+  }
+}
+
+@keyframes settings-pop {
+  from {
+    opacity: 0;
+    scale: 0.92;
+  }
+  to {
+    opacity: 1;
+    scale: 1;
+  }
+}
+
 .root,
 .section {
+  animation: settings-rise 360ms var(--ease-out) both;
   display: flex;
   flex-direction: column;
   gap: 4px;
@@ -7,6 +30,7 @@
 }
 
 .bigTitle {
+  animation: settings-rise 380ms var(--ease-out) both;
   font-size: 30px;
   font-weight: 700;
   letter-spacing: -0.7px;
@@ -14,6 +38,9 @@
 }
 
 .back {
+  transition:
+    gap 180ms var(--ease-out),
+    translate 160ms var(--ease-out);
   display: flex;
   align-items: center;
   gap: 2px;
@@ -24,7 +51,18 @@
 }
 
 .group {
+  animation: settings-rise 380ms var(--ease-out) both;
   margin: 10px 0;
+}
+
+.group:nth-of-type(2) {
+  animation-delay: 55ms;
+}
+.group:nth-of-type(3) {
+  animation-delay: 110ms;
+}
+.group:nth-of-type(n + 4) {
+  animation-delay: 165ms;
 }
 
 .groupTitle {
@@ -37,6 +75,9 @@
 }
 
 .groupBody {
+  transition:
+    box-shadow 200ms ease,
+    scale 200ms var(--ease-out);
   background: var(--card);
   border-radius: 12px;
   overflow: hidden;
@@ -54,6 +95,15 @@
   padding: 0 14px;
   font-size: 16px;
   text-align: left;
+  transition:
+    background-color 160ms ease,
+    padding-left 160ms var(--ease-out);
+}
+@media (hover: hover) and (pointer: fine) {
+  .row:hover {
+    background: color-mix(in srgb, var(--label) 4%, transparent);
+    padding-left: 18px;
+  }
 }
 .row:active {
   background: var(--fill);
@@ -94,6 +144,11 @@
 }
 
 .provider {
+  animation: settings-pop 300ms var(--ease-out) both;
+  transition:
+    background-color 160ms ease,
+    border-color 160ms ease,
+    translate 160ms var(--ease-out);
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -183,6 +238,10 @@
 }
 
 .chip {
+  transition:
+    background-color 160ms ease,
+    color 160ms ease,
+    scale 150ms var(--ease-out);
   height: 34px;
   padding: 0 14px;
   border-radius: 9px;
@@ -198,6 +257,9 @@
 
 .swatch,
 .colorInput {
+  transition:
+    scale 160ms var(--ease-spring),
+    box-shadow 180ms ease;
   width: 34px;
   height: 34px;
   border-radius: 50%;
@@ -236,6 +298,10 @@
 
 .primaryBtn,
 .dangerBtn {
+  transition:
+    translate 160ms var(--ease-out),
+    box-shadow 180ms ease,
+    background-color 160ms ease;
   height: 48px;
   border-radius: 12px;
   margin: 16px 7px 0;

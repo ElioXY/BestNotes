@@ -1,3 +1,31 @@
+@keyframes md-rise {
+  from {
+    opacity: 0;
+    translate: 0 8px;
+  }
+  to {
+    opacity: 1;
+    translate: 0 0;
+  }
+}
+
+.md > * {
+  animation: md-rise 320ms var(--ease-out) both;
+}
+
+.md > *:nth-child(2) {
+  animation-delay: 30ms;
+}
+.md > *:nth-child(3) {
+  animation-delay: 60ms;
+}
+.md > *:nth-child(4) {
+  animation-delay: 90ms;
+}
+.md > *:nth-child(n + 5) {
+  animation-delay: 120ms;
+}
+
 .md {
   font-size: 15px;
   line-height: 1.5;
@@ -37,6 +65,9 @@
 }
 
 .code {
+  transition:
+    background-color 180ms ease,
+    box-shadow 180ms ease;
   position: relative;
   background: var(--fill);
   border-radius: 10px;
@@ -70,4 +101,15 @@
 .md a {
   color: var(--blue);
   text-decoration: none;
+  transition:
+    color 160ms ease,
+    opacity 160ms ease;
+}
+
+.md a:hover {
+  text-decoration: underline;
+}
+
+.md .code:hover {
+  box-shadow: 0 3px 12px rgba(74, 52, 22, 0.1);
 }

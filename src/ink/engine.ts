@@ -3,12 +3,14 @@
  *
  * Three stacked canvases (managed by <InkPage>): the paper (cached), the tile
  * layer with committed ink, and a live layer that receives every pointer sample
- * synchronously. Committed ink lives in spatial tiles (512px) so scroll/zoom
+ * synchronously. Committed ink lives in spatial tiles (512px) so scroll
  * never triggers a full repaint. Coordinates are always in page space.
  */
 import type { ImageItem, InkStroke, Page, Point, StickerItem, TextItem } from '../types';
 import { drawStroke, pointInRect, strokeBounds, strokeHitsPoint, traceSmooth, type Rect } from './geometry';
 import { drawPaper, pageSize } from './paper';
+import { recognizeShape } from './shapes';
+import { rulerContains, rulerEdgePoint, type RulerGuide } from './ruler';
 
 export interface Transform {
   scale: number;
@@ -17,10 +19,12 @@ export interface Transform {
 }
 
 export type ToolState = {
-  tool: 'pen' | 'highlighter' | 'tape' | 'eraser' | 'select' | 'text' | 'lasso' | 'image';
+  tool: 'pen' | 'highlighter' | 'tape' | 'eraser' | 'select' | 'text' | 'lasso' | 'image' | 'laser';
   color: string;
   width: number;
   eraserMode: 'stroke' | 'pixel';
+  /** Snap hand-drawn lines, polygons, circles, ellipses, stars and hearts into clean shapes (default on). */
+  recognizeShapes?: boolean;
 };
 
 export interface PagePatch {
@@ -46,13 +50,16 @@ export class InkEngine {
   private imageCache = new Map<string, HTMLImageElement>();
   private paperDirty = true;
 
-  private drawing: { tool: ToolState['tool']; points: Point[]; pressures: number[] } | null = null;
+  private drawing: { tool: ToolState['tool']; points: Point[]; pressures: number[]; guide?: boolean } | null = null;
+  private rulerGuide: RulerGuide | null = null;
   private selectionStart: Point | null = null;
   private selectionRect: Rect | null = null;
   selectedStrokeIds: string[] = [];
   private eraserPoint: Point | null = null;
   private lassoPoints: Point[] = [];
   private liveDrawn = 0;
+  private laserTrail: { x: number; y: number; t: number }[] = [];
+  private laserRaf = 0;
 
   onCommit?: (patch: PagePatch) => void;
   onSelection?: (rect: Rect | null, ids: string[]) => void;
@@ -78,7 +85,11 @@ export class InkEngine {
 
   setPage(page: Page, patch: 'full' | 'objects' | 'none' = 'objects') {
     const prev = this.page;
-    const paperChanged = page.paper !== prev.paper || page.background !== prev.background || page.orientation !== prev.orientation;
+    const paperChanged =
+      page.paper !== prev.paper ||
+      page.background !== prev.background ||
+      page.orientation !== prev.orientation ||
+      page.kind !== prev.kind;
     const strokesChanged = page.strokes !== prev.strokes;
     const objectsChanged = page.texts !== prev.texts || page.images !== prev.images || page.stickers !== prev.stickers;
     // Our own commit already painted the stroke; the parent page carries the same ink.
@@ -107,6 +118,7 @@ export class InkEngine {
   }
 
   setTool(tool: ToolState) {
+    if (this.tool.tool !== tool.tool) this.clearLaser();
     this.tool = tool;
     if (this.drawing && this.drawing.tool !== tool.tool) this.cancel();
     this.selectionRect = null;
@@ -119,38 +131,54 @@ export class InkEngine {
     this.transform = t;
   }
 
+  /** Visible ruler used to snap strokes drawn on top of it to a straight line. */
+  setRulerGuide(guide: RulerGuide | null) {
+    if (guide === this.rulerGuide) return;
+    this.rulerGuide = guide;
+    if (!this.drawing?.guide) return;
+    if (!guide) this.drawing = null;
+    this.redrawLive();
+  }
+
   /** Full repaint of the visible area (paper + tiles + objects). */
   repaint() {
     const { w, h } = pageSize(this.page.orientation);
     const dpr = Math.min(window.devicePixelRatio || 1, 3);
     const { scale } = this.transform;
-    for (const [canvas, ctx] of [
-      [this.paperCanvas, this.paperCtx],
-      [this.inkCanvas, this.inkCtx],
-    ] as const) {
-      const needW = Math.round(w * scale * dpr);
-      const needH = Math.round(h * scale * dpr);
-      if (canvas.width !== needW || canvas.height !== needH) {
-        canvas.width = needW;
-        canvas.height = needH;
-        this.paperDirty = true;
-      }
-      ctx.setTransform(1, 0, 0, 1, 0, 0);
-      ctx.clearRect(0, 0, canvas.width, canvas.height);
-    }
+    const needW = Math.round(w * scale * dpr);
+    const needH = Math.round(h * scale * dpr);
 
+    // Paper layer: keep it cached between repaints. Clearing it without a redraw
+    // erased the rules and grid whenever the tool or viewport changed.
+    if (this.paperCanvas.width !== needW || this.paperCanvas.height !== needH) {
+      this.paperCanvas.width = needW;
+      this.paperCanvas.height = needH;
+      this.paperDirty = true;
+    }
     if (this.paperDirty) {
-      const off = document.createElement('canvas');
-      off.width = 1240;
-      off.height = this.page.orientation === 'landscape' ? 1240 : 1754;
-      drawPaper(off.getContext('2d')!, this.page.paper, this.page.background, off.width, off.height);
-      const ctx = this.paperCtx;
-      ctx.setTransform(dpr * scale, 0, 0, dpr * scale, 0, 0);
-      ctx.drawImage(off, 0, 0, off.width, off.height, 0, 0, w, h);
+      this.paperCtx.setTransform(1, 0, 0, 1, 0, 0);
+      this.paperCtx.clearRect(0, 0, this.paperCanvas.width, this.paperCanvas.height);
+      // PDF pages draw their own background in <PdfBackground>; keep this canvas clear.
+      if (this.page.kind !== 'pdf') {
+        const off = document.createElement('canvas');
+        off.width = 1240;
+        off.height = this.page.orientation === 'landscape' ? 1240 : 1754;
+        drawPaper(off.getContext('2d')!, this.page.paper, this.page.background, off.width, off.height);
+        const ctx = this.paperCtx;
+        ctx.setTransform(dpr * scale, 0, 0, dpr * scale, 0, 0);
+        ctx.drawImage(off, 0, 0, off.width, off.height, 0, 0, w, h);
+      }
       this.paperDirty = false;
     }
 
+    // Ink layer: always cleared and repainted from the tiles and objects.
+    if (this.inkCanvas.width !== needW || this.inkCanvas.height !== needH) {
+      this.inkCanvas.width = needW;
+      this.inkCanvas.height = needH;
+    }
     const ctx = this.inkCtx;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, this.inkCanvas.width, this.inkCanvas.height);
     ctx.setTransform(dpr * scale, 0, 0, dpr * scale, 0, 0);
     this.paintTiles(ctx);
     this.paintObjects(ctx);
@@ -231,11 +259,9 @@ export class InkEngine {
           tile = { canvas, sig: '' };
           this.tiles.set(key, tile);
         } else {
+          // Tile contexts keep a persistent translate(-tx*TILE, -ty*TILE); adding it again would draw off-tile.
           const tctx = tile.canvas.getContext('2d')!;
-          tctx.save();
-          tctx.translate(-tx * TILE, -ty * TILE);
           drawStroke(tctx, stroke, 1);
-          tctx.restore();
         }
         const list = this.page.strokes.filter((s) => {
           const sb = strokeBounds(s);
@@ -304,14 +330,15 @@ export class InkEngine {
   drawText(ctx: CanvasRenderingContext2D, txt: TextItem) {
     const font =
       txt.font === 'hand'
-        ? `"Noteworthy Light", Noteworthy, "Bradley Hand", "Segoe Print", "Comic Sans MS", cursive`
+        ? `"Caveat", "Bradley Hand", "Segoe Print", cursive`
         : txt.font === 'serif'
           ? `"New York", Georgia, "Times New Roman", serif`
           : txt.font === 'mono'
             ? `"SF Mono", Menlo, Consolas, monospace`
             : `-apple-system, "SF Pro Text", "Segoe UI", Roboto, sans-serif`;
     ctx.save();
-    ctx.font = `${txt.italic ? 'italic ' : ''}${txt.bold ? '600 ' : '400 '}${txt.fontSize}px ${font}`;
+    const weight = txt.bold ? '700 ' : txt.font === 'hand' ? '600 ' : '400 ';
+    ctx.font = `${txt.italic ? 'italic ' : ''}${weight}${txt.fontSize}px ${font}`;
     ctx.fillStyle = txt.color;
     ctx.textBaseline = 'top';
     ctx.textAlign = 'left';
@@ -351,6 +378,12 @@ export class InkEngine {
       this.eraseAt(x, y);
       return;
     }
+    if (tool === 'laser') {
+      this.laserTrail = [{ x, y, t: performance.now() }];
+      this.redrawLive();
+      this.ensureLaserLoop();
+      return;
+    }
     if (tool === 'lasso') {
       this.lassoPoints = [{ x, y }];
       this.drawing = { tool, points: this.lassoPoints, pressures: [] };
@@ -359,6 +392,13 @@ export class InkEngine {
       return;
     }
     if (tool === 'image') return;
+    const guide = this.rulerGuide;
+    if (guide && (tool === 'pen' || tool === 'highlighter' || tool === 'tape') && rulerContains(guide, { x, y }, 10)) {
+      const start = rulerEdgePoint(guide, { x, y });
+      this.drawing = { tool, points: [start, start], pressures: [p], guide: true };
+      this.redrawLive();
+      return;
+    }
     this.drawing = { tool, points: [{ x, y, p }], pressures: [p] };
     this.redrawLive();
     this.liveDrawn = 1;
@@ -387,10 +427,25 @@ export class InkEngine {
       this.eraseSegment(from.x, from.y, x, y);
       return;
     }
+    if (tool === 'laser') {
+      const last = this.laserTrail[this.laserTrail.length - 1];
+      if (!last || Math.hypot(x - last.x, y - last.y) > 1.5) {
+        this.laserTrail.push({ x, y, t: performance.now() });
+        this.redrawLive();
+      }
+      return;
+    }
     if (!this.drawing) return;
     if (this.drawing.tool === 'lasso') {
       if (Math.hypot(x - this.lassoPoints[this.lassoPoints.length - 1].x, y - this.lassoPoints[this.lassoPoints.length - 1].y) < 2) return;
       this.lassoPoints.push({ x, y });
+      this.redrawLive();
+      return;
+    }
+    if (this.drawing.guide) {
+      const guide = this.rulerGuide;
+      if (!guide) return;
+      this.drawing.points[1] = rulerEdgePoint(guide, { x, y });
       this.redrawLive();
       return;
     }
@@ -410,6 +465,7 @@ export class InkEngine {
       this.onSelection?.(this.selectionRect, this.selectedStrokeIds);
       return;
     }
+    if (tool === 'laser') return;
     if (tool === 'eraser') {
       this.eraserPoint = null;
       this.redrawLive();
@@ -430,24 +486,38 @@ export class InkEngine {
       this.redrawLive();
       return;
     }
-    const { tool: drawingTool, points, pressures } = this.drawing;
+    const { tool: drawingTool, points, pressures, guide } = this.drawing;
     this.drawing = null;
     this.redrawLive();
     if (drawingTool !== 'pen' && drawingTool !== 'highlighter' && drawingTool !== 'tape') return;
+    if (guide) {
+      const [a, b] = points;
+      if (!a || !b || Math.hypot(b.x - a.x, b.y - a.y) < 2) return;
+      points.splice(0, points.length, a, b);
+    }
     if (points.length === 1 && drawingTool !== 'tape') {
       // A tap renders a dot — a tiny self-loop does that nicely.
       points.push({ x: points[0].x + 0.6, y: points[0].y + 0.6, p: points[0].p });
       pressures.push(pressures[0]);
     }
     const isMarker = drawingTool === 'highlighter' || drawingTool === 'tape';
+    let strokePoints = points;
+    let strokePressures: number[] | undefined = drawingTool === 'pen' && !guide ? pressures : undefined;
+    if (drawingTool === 'pen' && !guide && this.tool.recognizeShapes !== false) {
+      const snapped = recognizeShape(points);
+      if (snapped) {
+        strokePoints = snapped.points;
+        strokePressures = undefined;
+      }
+    }
     const stroke: InkStroke = {
       id: crypto.randomUUID(),
       tool: drawingTool,
       color: this.tool.color,
       width: this.tool.width,
       opacity: isMarker ? (drawingTool === 'tape' ? 0.96 : 0.42) : 1,
-      points,
-      ...(drawingTool === 'pen' ? { pressures } : {}),
+      points: strokePoints,
+      ...(strokePressures ? { pressures: strokePressures } : {}),
     };
     this.page = { ...this.page, strokes: [...this.page.strokes, stroke] };
     this.addStrokeToTiles(stroke);
@@ -460,8 +530,62 @@ export class InkEngine {
     this.lassoPoints = [];
     this.selectionRect = null;
     this.selectionStart = null;
+    this.clearLaser();
     this.redrawLive();
     this.repaintInk();
+  }
+
+  private clearLaser() {
+    if (this.laserRaf) cancelAnimationFrame(this.laserRaf);
+    this.laserRaf = 0;
+    this.laserTrail = [];
+  }
+
+  private ensureLaserLoop() {
+    if (this.laserRaf) return;
+    const loop = () => {
+      this.laserRaf = 0;
+      const now = performance.now();
+      this.laserTrail = this.laserTrail.filter((p) => now - p.t < 800);
+      this.redrawLive();
+      if (this.laserTrail.length) this.laserRaf = requestAnimationFrame(loop);
+    };
+    this.laserRaf = requestAnimationFrame(loop);
+  }
+
+  private paintLaser(ctx: CanvasRenderingContext2D, _scale: number) {
+    const now = performance.now();
+    const life = 780;
+    ctx.save();
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.shadowColor = 'rgba(255, 59, 48, 0.85)';
+    ctx.shadowBlur = 14;
+    for (let i = 1; i < this.laserTrail.length; i++) {
+      const a = this.laserTrail[i];
+      const b = this.laserTrail[i - 1];
+      const alpha = Math.max(0, 1 - (now - a.t) / life);
+      if (alpha <= 0) continue;
+      ctx.globalAlpha = alpha;
+      ctx.strokeStyle = '#FF3B30';
+      ctx.lineWidth = Math.max(2, this.tool.width * (0.35 + 0.65 * alpha));
+      ctx.beginPath();
+      ctx.moveTo(b.x, b.y);
+      ctx.lineTo(a.x, a.y);
+      ctx.stroke();
+    }
+    const head = this.laserTrail[this.laserTrail.length - 1];
+    const headAge = now - head.t;
+    if (headAge < 240) {
+      ctx.globalAlpha = Math.max(0, 1 - headAge / 240);
+      ctx.fillStyle = '#FFD60A';
+      ctx.shadowColor = '#FF3B30';
+      ctx.shadowBlur = 18;
+      ctx.beginPath();
+      ctx.arc(head.x, head.y, Math.max(4, this.tool.width * 0.9), 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
   }
 
   private hitText(x: number, y: number): TextItem | null {
@@ -561,7 +685,7 @@ export class InkEngine {
     ctx.setTransform(dpr * scale, 0, 0, dpr * scale, 0, 0);
 
     if (this.drawing && this.drawing.tool !== 'lasso' && this.drawing.tool !== 'select') {
-      const { tool, points, pressures } = this.drawing;
+      const { tool, points, pressures, guide } = this.drawing;
       const isMarker = tool === 'highlighter' || tool === 'tape';
       drawStroke(
         ctx,
@@ -572,7 +696,7 @@ export class InkEngine {
           width: this.tool.width,
           opacity: isMarker ? (tool === 'tape' ? 0.96 : 0.42) : 1,
           points,
-          ...(tool === 'pen' ? { pressures } : {}),
+          ...(tool === 'pen' && !guide ? { pressures } : {}),
         },
         1,
       );
@@ -604,6 +728,7 @@ export class InkEngine {
       ctx.stroke();
       ctx.restore();
     }
+    if (this.laserTrail.length) this.paintLaser(ctx, scale);
     this.liveDrawn = this.drawing ? this.drawing.points.length : 0;
   }
 

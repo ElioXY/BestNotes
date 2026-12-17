@@ -10,6 +10,8 @@ import type { Folder, ID, Library, Notebook, Page, PdfFile, TombstoneKind, Tombs
 
 const LIBRARY_KEY = 'bestnotes.library.v1';
 const PDFS_KEY = 'bestnotes.pdfs.v1';
+/** Synchronous snapshot written on page hide, in case the IndexedDB write is cut off. */
+const PENDING_KEY = 'bestnotes.library.pending.v1';
 
 /** Binary attachments (PDFs, audio, covers) live in IndexedDB keyed by id. */
 export const pdfBlobs = {
@@ -92,6 +94,7 @@ export const createPage = (init: Partial<Page> = {}): Page => {
     texts: [],
     images: [],
     stickers: [],
+    recordings: [],
     createdAt: now,
     updatedAt: now,
     ...init,
@@ -100,21 +103,77 @@ export const createPage = (init: Partial<Page> = {}): Page => {
 
 const pickName = (n: number) => (n === 1 ? 'Cuaderno nuevo' : `Cuaderno nuevo ${n}`);
 
+const clearPending = () => {
+  try {
+    localStorage.removeItem(PENDING_KEY);
+  } catch {
+    /* storage disabled */
+  }
+};
+
+/** Overlays newer rows from the synchronous journal, respecting tombstones. */
+const mergeJournal = (base: Library, pending: Library): Library => {
+  const deleted = mergeTombstones(base.deleted ?? {}, pending.deleted);
+  const merge = <T extends { updatedAt: number }>(kind: TombstoneKind, local: Record<string, T>, remote?: Record<string, T>) => {
+    const next = { ...local };
+    const tomb = (id: string) => deleted[kind]?.[id] ?? 0;
+    for (const id of Object.keys(next)) {
+      if (tomb(id) >= next[id].updatedAt) delete next[id];
+    }
+    for (const [id, row] of Object.entries(remote ?? {})) {
+      if (tomb(id) >= row.updatedAt) continue;
+      if (!next[id] || row.updatedAt > next[id].updatedAt) next[id] = row;
+    }
+    return next;
+  };
+  return {
+    notebooks: merge('notebooks', base.notebooks, pending.notebooks),
+    pages: merge('pages', base.pages, pending.pages),
+    folders: merge('folders', base.folders, pending.folders),
+    pdfs: merge('pdfs', base.pdfs, pending.pdfs),
+    deleted,
+  };
+};
+
 export const useLibrary = create<LibraryState>((set, get) => {
   let saveTimer: ReturnType<typeof setTimeout> | null = null;
   let ready = false;
+  // dirty = changes not yet handed to a write; writing = an IndexedDB put is in flight.
+  let dirty = false;
+  let writing = false;
   const write = () => {
     if (!ready) return;
+    dirty = false;
+    writing = true;
     const { notebooks, pages, folders, pdfs, deleted } = get();
-    void idbSet(LIBRARY_KEY, { notebooks, pages, folders, pdfs, deleted });
+    void idbSet(LIBRARY_KEY, { notebooks, pages, folders, pdfs, deleted }).then(
+      () => {
+        writing = false;
+        if (!dirty) clearPending();
+      },
+      () => {
+        writing = false;
+      },
+    );
+  };
+  // If the tab closes mid-debounce, a synchronous localStorage snapshot survives the reload.
+  const journal = () => {
+    if (!ready || (!dirty && !writing)) return;
+    try {
+      const { notebooks, pages, folders, pdfs, deleted } = get();
+      localStorage.setItem(PENDING_KEY, JSON.stringify({ notebooks, pages, folders, pdfs, deleted }));
+    } catch {
+      /* quota or private mode: the IndexedDB flush below is still tried */
+    }
   };
   // Writing the whole library on every stroke makes the pen stutter. Batch it.
   const save = () => {
+    dirty = true;
     if (saveTimer) clearTimeout(saveTimer);
     saveTimer = setTimeout(() => {
       saveTimer = null;
       write();
-    }, 400);
+    }, 250);
   };
   const flush = () => {
     if (saveTimer) {
@@ -123,10 +182,14 @@ export const useLibrary = create<LibraryState>((set, get) => {
     }
     write();
   };
+  const hide = () => {
+    journal();
+    flush();
+  };
   if (typeof window !== 'undefined') {
-    window.addEventListener('pagehide', flush);
+    window.addEventListener('pagehide', hide);
     document.addEventListener('visibilitychange', () => {
-      if (document.visibilityState === 'hidden') flush();
+      if (document.visibilityState === 'hidden') hide();
     });
   }
 
@@ -134,12 +197,23 @@ export const useLibrary = create<LibraryState>((set, get) => {
     ...emptyLibrary(),
 
     hydrate: async () => {
+      let pending: Library | null = null;
       try {
         const saved = await idbGet<Library>(LIBRARY_KEY);
-        if (saved) set({ ...saved, deleted: saved.deleted ?? {} });
+        try {
+          const raw = localStorage.getItem(PENDING_KEY);
+          if (raw) pending = JSON.parse(raw) as Library;
+        } catch {
+          pending = null;
+        }
+        const base: Library = saved ? { ...saved, deleted: saved.deleted ?? {} } : emptyLibrary();
+        if (pending) set(mergeJournal(base, pending));
+        else if (saved) set(base);
       } finally {
         ready = true;
       }
+      // Persist the merged journal into IndexedDB; write() clears it once stored.
+      if (pending) write();
     },
 
     persist: async () => {

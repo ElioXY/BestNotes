@@ -1,68 +1,147 @@
 /* BestNotes — global styles.
-   Visual language: Apple / Goodnotes first-party look.
-   Fonts: SF Pro on Apple platforms, Inter/Segoe fallbacks elsewhere. */
+   Visual language: warm study desk. Paper, ink and amber highlighter.
+   Shape and behaviour stay close to Goodnotes: covers, paper pages, docked toolbar.
+   Fonts are bundled for offline use (SIL OFL): Quicksand for UI, Caveat for handwritten accents. */
 
 @font-face {
-  font-family: 'Noteworthy';
-  src: local('Noteworthy Light'), local('Noteworthy'), local('Bradley Hand'), local('Segoe Print'), local('Caveat');
+  font-family: 'Quicksand';
+  font-style: normal;
+  font-weight: 300 700;
+  font-display: swap;
+  src: url('../assets/fonts/quicksand-latin-ext.woff2') format('woff2');
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
 }
 
+@font-face {
+  font-family: 'Quicksand';
+  font-style: normal;
+  font-weight: 300 700;
+  font-display: swap;
+  src: url('../assets/fonts/quicksand-latin.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@font-face {
+  font-family: 'Caveat';
+  font-style: normal;
+  font-weight: 400 700;
+  font-display: swap;
+  src: url('../assets/fonts/caveat-latin-ext.woff2') format('woff2');
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+
+@font-face {
+  font-family: 'Caveat';
+  font-style: normal;
+  font-weight: 400 700;
+  font-display: swap;
+  src: url('../assets/fonts/caveat-latin.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+/* Light theme: warm paper, ink text, amber accent (ui-ux-pro-max "Notes & Writing App"). */
 :root {
-  /* Light theme — Goodnotes uses a very light neutral canvas + white cards */
-  --bg: #f5f5f7;
-  --bg-elevated: #ffffff;
-  --bg-sidebar: #fafafa;
-  --bg-grouped: #f2f2f7;
-  --card: #ffffff;
-  --cell: #ffffff;
-  --separator: rgba(60, 60, 67, 0.2);
-  --separator-opaque: #e5e5ea;
-  --label: #1c1c1e;
-  --label-secondary: rgba(60, 60, 67, 0.6);
-  --label-tertiary: rgba(60, 60, 67, 0.3);
-  --fill: rgba(120, 120, 128, 0.12);
-  --fill-strong: rgba(120, 120, 128, 0.2);
-  --accent: #1c1c1e;
-  --blue: #007aff;
+  --bg: #f8f2e7;
+  --bg-elevated: #fffdf9;
+  --bg-sidebar: #fbf7ee;
+  --bg-grouped: #f1e9da;
+  --card: #fffefb;
+  --cell: #fffefb;
+  --separator: rgba(60, 47, 33, 0.16);
+  --separator-opaque: #e7ddcb;
+  --label: #241c14;
+  --label-secondary: #655746;
+  --label-tertiary: #8c7f70;
+  --fill: rgba(94, 74, 48, 0.09);
+  --fill-strong: rgba(94, 74, 48, 0.16);
+  --accent: #b45309;
+  --accent-strong: #92400e;
+  --amber: #d97706;
+  --amber-soft: #fbebd0;
+  --amber-on: #241c14;
+  --blue: #1f5fbf;
+  --danger: #c2410c;
   --gn-blue: #2f5da8;
   --gn-blue-deep: #274f91;
-  --gn-canvas: #ededf0;
-  --paper: #fbfbfa;
-  --font-ui: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI Variable Text', 'Segoe UI', 'Inter', Roboto,
-    'Helvetica Neue', Arial, sans-serif;
-  --font-display: ui-rounded, 'SF Pro Rounded', 'SF Pro Display', -apple-system, BlinkMacSystemFont, 'Segoe UI Variable Display',
-    'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
-  --shadow-card: 0 0 0 0.5px rgba(0, 0, 0, 0.04), 0 1px 2px rgba(0, 0, 0, 0.06), 0 4px 16px rgba(0, 0, 0, 0.04);
-  --shadow-pop: 0 12px 40px rgba(0, 0, 0, 0.18), 0 2px 8px rgba(0, 0, 0, 0.08);
-  --blur: saturate(180%) blur(24px);
+  --gn-canvas: #efe8da;
+  --paper: #fbf7ee;
+  --ring: #b45309;
+  --font-ui: 'Quicksand', -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --font-display: 'Quicksand', -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --font-hand: 'Caveat', 'Bradley Hand', 'Segoe Print', cursive;
+  --shadow-card: 0 0 0 0.5px rgba(74, 52, 22, 0.08), 0 1px 2px rgba(74, 52, 22, 0.06), 0 8px 22px rgba(74, 52, 22, 0.07);
+  --shadow-pop: 0 20px 52px rgba(48, 30, 8, 0.22), 0 2px 8px rgba(48, 30, 8, 0.08);
+  --blur: saturate(170%) blur(24px);
+  --motion-fast: 150ms;
+  --motion-med: 260ms;
+  --motion-slow: 420ms;
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
   color-scheme: light;
 }
 
 @media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #000000;
-    --bg-elevated: #1c1c1e;
-    --bg-sidebar: #141416;
-    --bg-grouped: #0f0f10;
-    --card: #1c1c1e;
-    --cell: #1c1c1e;
-    --separator: rgba(84, 84, 88, 0.6);
-    --separator-opaque: #2c2c2e;
-    --label: #f2f2f7;
-    --label-secondary: rgba(235, 235, 245, 0.6);
-    --label-tertiary: rgba(235, 235, 245, 0.3);
-    --fill: rgba(120, 120, 128, 0.24);
-    --fill-strong: rgba(120, 120, 128, 0.36);
-    --accent: #f2f2f7;
-    --blue: #0a84ff;
-    --gn-blue: #3b6cbc;
-    --gn-blue-deep: #2f5da8;
-    --gn-canvas: #0e0e10;
-    --paper: #141416;
-    --shadow-card: 0 0 0 0.5px rgba(255, 255, 255, 0.06);
-    --shadow-pop: 0 12px 40px rgba(0, 0, 0, 0.6);
+  :root:not([data-theme='light']) {
+    --bg: #14110d;
+    --bg-elevated: #1e1913;
+    --bg-sidebar: #17130f;
+    --bg-grouped: #0f0c09;
+    --card: #1e1913;
+    --cell: #1e1913;
+    --separator: rgba(240, 226, 204, 0.16);
+    --separator-opaque: #332b21;
+    --label: #f4ecdd;
+    --label-secondary: rgba(238, 226, 208, 0.74);
+    --label-tertiary: rgba(238, 226, 208, 0.46);
+    --fill: rgba(236, 220, 194, 0.1);
+    --fill-strong: rgba(236, 220, 194, 0.18);
+    --accent: #f0a64b;
+    --accent-strong: #f6be7a;
+    --amber: #f59e0b;
+    --amber-soft: rgba(217, 119, 6, 0.22);
+    --amber-on: #1a130a;
+    --blue: #7cb2ff;
+    --danger: #fb923c;
+    --gn-blue: #2b4f8f;
+    --gn-blue-deep: #244478;
+    --gn-canvas: #100d0a;
+    --paper: #1a1611;
+    --ring: #f0a64b;
+    --shadow-card: 0 0 0 0.5px rgba(255, 240, 214, 0.07), 0 1px 2px rgba(0, 0, 0, 0.35), 0 8px 24px rgba(0, 0, 0, 0.35);
+    --shadow-pop: 0 20px 52px rgba(0, 0, 0, 0.6), 0 2px 8px rgba(0, 0, 0, 0.3);
     color-scheme: dark;
   }
+}
+
+:root[data-theme='dark'] {
+  --bg: #14110d;
+  --bg-elevated: #1e1913;
+  --bg-sidebar: #17130f;
+  --bg-grouped: #0f0c09;
+  --card: #1e1913;
+  --cell: #1e1913;
+  --separator: rgba(240, 226, 204, 0.16);
+  --separator-opaque: #332b21;
+  --label: #f4ecdd;
+  --label-secondary: rgba(238, 226, 208, 0.74);
+  --label-tertiary: rgba(238, 226, 208, 0.46);
+  --fill: rgba(236, 220, 194, 0.1);
+  --fill-strong: rgba(236, 220, 194, 0.18);
+  --accent: #f0a64b;
+  --accent-strong: #f6be7a;
+  --amber: #f59e0b;
+  --amber-soft: rgba(217, 119, 6, 0.22);
+  --amber-on: #1a130a;
+  --blue: #7cb2ff;
+  --danger: #fb923c;
+  --gn-blue: #2b4f8f;
+  --gn-blue-deep: #244478;
+  --gn-canvas: #100d0a;
+  --paper: #1a1611;
+  --ring: #f0a64b;
+  --shadow-card: 0 0 0 0.5px rgba(255, 240, 214, 0.07), 0 1px 2px rgba(0, 0, 0, 0.35), 0 8px 24px rgba(0, 0, 0, 0.35);
+  --shadow-pop: 0 20px 52px rgba(0, 0, 0, 0.6), 0 2px 8px rgba(0, 0, 0, 0.3);
+  color-scheme: dark;
 }
 
 * {
@@ -80,8 +159,8 @@ body,
 
 body {
   font-family: var(--font-ui);
-  font-size: 14.5px;
-  line-height: 1.35;
+  font-size: 15px;
+  line-height: 1.45;
   color: var(--label);
   background: var(--bg);
   -webkit-font-smoothing: antialiased;
@@ -89,7 +168,52 @@ body {
   user-select: none;
   -webkit-user-select: none;
   touch-action: manipulation;
+  transition:
+    background-color 280ms ease,
+    color 280ms ease;
   padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+}
+
+.boot {
+  height: 100%;
+  background: var(--bg);
+  display: grid;
+  place-items: center;
+}
+
+.boot::after {
+  content: '';
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 3px solid var(--fill-strong);
+  border-top-color: var(--gn-blue);
+  animation: bn-spin 800ms linear infinite;
+}
+
+@keyframes bn-spin {
+  to {
+    rotate: 360deg;
+  }
+}
+
+/* Route and tab switches wrap each screen in a short fade-and-rise. */
+.view-stage {
+  height: 100%;
+  animation: view-in 300ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@keyframes view-in {
+  from {
+    opacity: 0;
+    translate: 0 10px;
+    scale: 0.995;
+  }
+  to {
+    opacity: 1;
+    translate: 0 0;
+    scale: 1;
+  }
 }
 
 input,
@@ -108,13 +232,16 @@ button {
   padding: 0;
   cursor: pointer;
   transition:
+    scale 170ms cubic-bezier(0.2, 0.8, 0.2, 1),
     transform 170ms cubic-bezier(0.2, 0.8, 0.2, 1),
     background-color 170ms ease,
+    border-color 170ms ease,
     color 170ms ease,
     box-shadow 170ms ease,
     filter 170ms ease,
     opacity 170ms ease;
   touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
 }
 
 @media (hover: hover) and (pointer: fine) {
@@ -124,7 +251,7 @@ button {
 }
 
 button:active:not(:disabled) {
-  transform: scale(0.965);
+  scale: 0.965;
 }
 
 button:disabled {
@@ -133,7 +260,7 @@ button:disabled {
 }
 
 button.no-press:active {
-  transform: none;
+  scale: 1;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -141,6 +268,7 @@ button.no-press:active {
     transition: none;
   }
   button:active:not(:disabled) {
+    scale: 1;
     transform: none;
   }
 }
@@ -149,10 +277,44 @@ input,
 textarea {
   font: inherit;
   color: inherit;
+  transition:
+    background-color 180ms ease,
+    border-color 180ms ease,
+    box-shadow 180ms ease,
+    color 180ms ease;
+}
+
+select {
+  transition:
+    background-color 180ms ease,
+    border-color 180ms ease,
+    box-shadow 180ms ease;
 }
 
 ::selection {
-  background: rgba(0, 122, 255, 0.25);
+  background: color-mix(in srgb, var(--amber) 32%, transparent);
+}
+
+:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+input:focus-visible,
+textarea:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 1px;
+}
+
+a {
+  transition:
+    color 160ms ease,
+    opacity 160ms ease,
+    background-color 160ms ease;
+}
+
+a:hover {
+  opacity: 0.82;
 }
 
 /* Hide scrollbars but keep scrolling — native feel */
@@ -241,7 +403,10 @@ textarea {
   *::before,
   *::after {
     animation-duration: 1ms !important;
+    animation-delay: 0ms !important;
     animation-iteration-count: 1 !important;
+    transition-duration: 1ms !important;
+    transition-delay: 0ms !important;
     scroll-behavior: auto !important;
   }
 }

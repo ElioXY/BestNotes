@@ -1,41 +1,98 @@
+@keyframes swatch-in {
+  from {
+    opacity: 0;
+    scale: 0.5;
+  }
+  to {
+    opacity: 1;
+    scale: 1;
+  }
+}
+
+.colorBtn {
+  animation: swatch-in 260ms var(--ease-spring) both;
+}
+
+.colorBtn:nth-child(2) {
+  animation-delay: 18ms;
+}
+.colorBtn:nth-child(3) {
+  animation-delay: 36ms;
+}
+.colorBtn:nth-child(4) {
+  animation-delay: 54ms;
+}
+.colorBtn:nth-child(5) {
+  animation-delay: 72ms;
+}
+.colorBtn:nth-child(6) {
+  animation-delay: 90ms;
+}
+.colorBtn:nth-child(7) {
+  animation-delay: 108ms;
+}
+.colorBtn:nth-child(8) {
+  animation-delay: 126ms;
+}
+.colorBtn:nth-child(n + 9) {
+  animation-delay: 144ms;
+}
+
+.customize svg {
+  transition: rotate 240ms var(--ease-spring);
+}
+
+.customize:hover svg {
+  rotate: 45deg;
+}
+
+.paletteTrigger svg,
+.colorBtn .swatch {
+  transition:
+    scale 170ms var(--ease-spring),
+    rotate 200ms var(--ease-out);
+}
+
+.paletteTrigger:hover svg {
+  rotate: -12deg;
+  scale: 1.08;
+}
+
+.slider::-webkit-slider-thumb,
+.pdfSlider::-webkit-slider-thumb {
+  transition: scale 140ms var(--ease-spring);
+}
+
+.slider:active::-webkit-slider-thumb,
+.pdfSlider:active::-webkit-slider-thumb {
+  scale: 1.18;
+}
+
 .toolbar {
   position: fixed;
   z-index: 60;
-  width: min(680px, calc(100vw - 16px));
+  top: calc(env(safe-area-inset-top) + 50px + var(--tabs-h, 0px));
+  left: 0;
+  right: 0;
+  width: 100%;
   pointer-events: none;
-  transition:
-    left 240ms cubic-bezier(0.16, 1, 0.3, 1),
-    top 240ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
-.docked {
-  left: 50%;
-  top: calc(env(safe-area-inset-top) + 56px);
-  transform: translateX(-50%);
-}
-
-.floating {
-  transform: none;
-}
-
-.dragging {
-  transition: none;
-  opacity: 0.98;
-  filter: drop-shadow(0 14px 28px rgba(10, 25, 60, 0.26));
+/* Inside a split-view pane the bar docks under the pane header. */
+.toolbar.inPane {
+  position: absolute;
+  top: 50px;
 }
 
 .panel {
   display: flex;
   flex-direction: column;
-  padding: 3px 6px 4px;
-  border-radius: 16px;
-  background: color-mix(in srgb, var(--bg-elevated) 97%, transparent);
-  backdrop-filter: var(--blur);
-  -webkit-backdrop-filter: var(--blur);
+  padding: 8px 14px 9px;
+  border-radius: 0;
+  background: var(--bg-elevated);
   box-shadow:
-    0 8px 24px rgba(15, 35, 75, 0.14),
-    0 1px 3px rgba(15, 35, 75, 0.08),
-    inset 0 0 0 0.5px rgba(255, 255, 255, 0.6);
+    0 1px 0 var(--separator),
+    0 8px 18px rgba(20, 35, 66, 0.08);
   pointer-events: auto;
   animation: bar-in 420ms cubic-bezier(0.16, 1, 0.3, 1);
 }
@@ -43,7 +100,7 @@
 @keyframes bar-in {
   from {
     opacity: 0;
-    transform: translateY(-12px) scale(0.97);
+    transform: translateY(-10px) scale(0.985);
   }
   to {
     opacity: 1;
@@ -52,154 +109,76 @@
 }
 
 .selectionBar {
+  order: 0;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin: 1px 2px 4px;
-  padding: 6px 10px;
-  border-radius: 10px;
+  margin: 0 0 8px;
+  padding: 8px 12px;
+  border-radius: 12px;
   background: var(--label);
   color: var(--bg-elevated);
   font-size: 13px;
-  font-weight: 500;
+  font-weight: 600;
   animation: strip-in 180ms ease;
 }
 
-.strip {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 3px 4px 5px;
-  overflow-x: auto;
-  scrollbar-width: none;
-  animation: strip-in 200ms cubic-bezier(0.2, 0.8, 0.2, 1);
-}
-.strip::-webkit-scrollbar {
-  display: none;
+.deleteSel {
+  color: #ffb4ad;
+  font-weight: 700;
 }
 
-.strip + .tools {
-  border-top: 0.5px solid var(--separator);
-  padding-top: 3px;
-  animation: strip-in 240ms cubic-bezier(0.2, 0.8, 0.2, 1);
-}
-
-@keyframes strip-in {
-  from {
-    opacity: 0;
-    transform: translateY(-5px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-.dot {
-  width: 20px;
-  height: 20px;
-  border-radius: 50%;
-  flex: none;
-  transition:
-    transform 180ms cubic-bezier(0.2, 0.8, 0.2, 1),
-    box-shadow 180ms ease;
-}
-
-.dotActive {
-  box-shadow:
-    0 0 0 1.5px var(--bg-elevated),
-    0 0 0 3px var(--label);
-  transform: scale(0.88);
-}
-
-.sliderWrap {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  flex: 1;
-  min-width: 76px;
-  padding-left: 2px;
-}
-
-.slider {
-  flex: 1;
-  accent-color: var(--gn-blue, #2f5da8);
-  height: 18px;
-}
-
-.sizePreview {
-  width: 26px;
-  height: 18px;
-  border-radius: 5px;
-  background: var(--fill);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex: none;
-}
-.sizePreview span {
-  display: block;
-  transition: width 160ms ease, height 160ms ease, background 160ms ease;
-}
+/* ── Rail: history, tools, extras ───────────────────────────────────────── */
 
 .tools {
+  order: 1;
   display: flex;
   align-items: center;
-  gap: 1px;
-  padding: 0;
-}
-
-.grip {
-  width: 20px;
-  flex: none;
-  align-self: stretch;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: var(--label-tertiary);
-  border-radius: 8px;
-  cursor: grab;
-  touch-action: none;
-}
-.grip:active {
-  cursor: grabbing;
-  background: var(--fill);
+  gap: 2px;
+  min-width: 0;
+  min-height: 44px;
 }
 
 .history {
   display: flex;
   align-items: center;
+  gap: 2px;
   flex: none;
-  padding-right: 2px;
-  margin-right: 2px;
-  border-right: 0.5px solid var(--separator);
 }
 
-.history .action {
-  width: 30px;
-}
-
-.action:disabled {
-  opacity: 0.3;
+.divider {
+  flex: none;
+  width: 1px;
+  height: 24px;
+  margin: 0 6px;
+  border-radius: 1px;
+  background: var(--separator);
 }
 
 .toolScroll {
   display: flex;
   align-items: center;
-  gap: 0;
-  overflow-x: auto;
-  scrollbar-width: none;
+  gap: 2px;
   flex: 1;
   min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
 }
 .toolScroll::-webkit-scrollbar {
   display: none;
 }
 
+.extras {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex: none;
+}
+
 .tool {
-  width: 36px;
-  height: 34px;
-  border-radius: 9px;
+  width: 42px;
+  height: 42px;
+  border-radius: 13px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -208,38 +187,60 @@
   transition:
     background 180ms ease,
     color 180ms ease,
-    transform 180ms cubic-bezier(0.2, 0.8, 0.2, 1);
+    transform 180ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    box-shadow 180ms ease;
+}
+
+.tool svg,
+.action svg,
+.customize svg {
+  width: 20px;
+  height: 20px;
 }
 
 .toolActive {
-  background: color-mix(in srgb, var(--gn-blue, #2f5da8) 12%, transparent);
-  color: var(--gn-blue, #2f5da8);
+  background: var(--gn-blue);
+  color: #fff;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.2),
+    0 3px 8px color-mix(in srgb, var(--gn-blue) 36%, transparent);
   animation: tool-pop 320ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 @keyframes tool-pop {
   0% {
-    transform: scale(0.86);
+    transform: scale(0.88);
   }
   60% {
-    transform: scale(1.06);
+    transform: scale(1.05);
   }
   100% {
     transform: scale(1);
   }
 }
 
-.action {
-  width: 34px;
-  height: 34px;
-  border-radius: 9px;
+.action,
+.customize {
+  width: 40px;
+  height: 42px;
+  border-radius: 13px;
   display: flex;
   align-items: center;
   justify-content: center;
   color: var(--label-secondary);
   flex: none;
 }
-.action:active {
+
+.customize {
+  color: var(--label-tertiary);
+}
+
+.action:disabled {
+  opacity: 0.28;
+}
+
+.action:active:not(:disabled),
+.customize:active {
   background: var(--fill);
 }
 
@@ -259,75 +260,444 @@
   }
 }
 
-.pdfOpacity {
+/* ── Context bar: colors and thickness ─────────────────────────────────── */
+
+.context {
+  order: 2;
   display: flex;
   align-items: center;
-  gap: 5px;
+  gap: 8px;
+  min-width: 0;
+  margin-top: 6px;
+  padding-top: 7px;
+  border-top: 1px solid var(--separator);
+  animation: strip-in 200ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+@keyframes strip-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.palette {
+  display: flex;
+  align-items: center;
+  gap: 1px;
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 4px;
+  margin: -3px 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+  overscroll-behavior-x: contain;
+  -webkit-overflow-scrolling: touch;
+}
+.palette::-webkit-scrollbar {
+  display: none;
+}
+
+.paletteTrigger {
   flex: none;
-  padding: 0 4px;
-  font-size: 9.5px;
-  font-weight: 700;
-  letter-spacing: 0.3px;
-  color: var(--label-secondary);
+  width: 36px;
+  height: 36px;
+  margin: 0 2px;
+  padding: 2.5px;
+  border-radius: 50%;
+  background: conic-gradient(
+    from 210deg,
+    #ff3b30,
+    #ff9500,
+    #ffcc00,
+    #34c759,
+    #00c7be,
+    #007aff,
+    #5856d6,
+    #af52de,
+    #ff2d55,
+    #ff3b30
+  );
+  display: grid;
+  place-items: center;
+  box-shadow: 0 1px 3px rgba(20, 35, 66, 0.16);
+  transition: transform 160ms cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
-.pdfOpacity input {
-  width: 58px;
-  height: 16px;
-  accent-color: var(--gn-blue, #2f5da8);
+.paletteTrigger > span {
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  background: var(--bg-elevated);
+  color: var(--label);
+  display: grid;
+  place-items: center;
+  box-shadow: inset 0 0 0 0.5px rgba(36, 28, 20, 0.1);
 }
 
-.customize {
+.paletteTrigger svg {
+  width: 17px;
+  height: 17px;
+}
+
+.paletteTrigger:active {
+  transform: scale(0.94);
+}
+
+.paletteTrigger:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+.colorBtn {
+  width: 33px;
+  height: 36px;
+  flex: none;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+}
+
+.swatch {
+  display: block;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  box-shadow:
+    inset 0 0 0 1px rgba(36, 28, 20, 0.16),
+    0 1px 2px rgba(36, 28, 20, 0.1);
+  transition:
+    transform 180ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    box-shadow 180ms ease;
+}
+
+.colorBtnActive .swatch {
+  transform: scale(0.9);
+  box-shadow:
+    0 0 0 2px var(--bg-elevated),
+    0 0 0 4px var(--gn-blue),
+    inset 0 0 0 1px rgba(36, 28, 20, 0.14);
+}
+
+.widthControl {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+  height: 28px;
+  padding-left: 10px;
+  border-left: 1px solid var(--separator);
+}
+
+.widthLabel {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--label-tertiary);
+}
+
+.sizePreview {
   width: 34px;
-  height: 34px;
+  height: 28px;
   border-radius: 9px;
+  background: var(--fill);
+  box-shadow: inset 0 0 0 1px var(--separator);
   display: flex;
   align-items: center;
   justify-content: center;
-  color: var(--label-tertiary);
   flex: none;
 }
-.customize:active {
-  background: var(--fill);
-  color: var(--label);
+.sizePreview span {
+  display: block;
+  border-radius: 999px;
+  transition:
+    width 160ms ease,
+    height 160ms ease,
+    background 160ms ease;
+  box-shadow: 0 0 0 1px rgba(36, 28, 20, 0.08);
 }
 
-.deleteSel {
-  color: #ff6b61;
-  font-weight: 600;
+.slider,
+.pdfSlider {
+  -webkit-appearance: none;
+  appearance: none;
+  background: transparent;
+  margin: 0;
+  cursor: pointer;
 }
 
-/* Wide screens (iPad / desktop): one dense white strip, tools left and colors right,
-   like the Goodnotes quick bar. */
-@media (min-width: 760px) {
-  .panel {
-    flex-direction: row;
-    flex-wrap: wrap;
-    align-items: center;
-    padding: 3px 8px;
-    border-radius: 18px;
+.slider {
+  width: 108px;
+  height: 28px;
+  flex: none;
+}
+
+.slider::-webkit-slider-runnable-track {
+  height: 6px;
+  border-radius: 999px;
+  background: linear-gradient(to right, var(--gn-blue) 0 var(--pct, 50%), var(--fill-strong) var(--pct, 50%) 100%);
+}
+.slider::-moz-range-track {
+  height: 6px;
+  border-radius: 999px;
+  background: var(--fill-strong);
+}
+.slider::-moz-range-progress {
+  height: 6px;
+  border-radius: 999px;
+  background: var(--gn-blue);
+}
+.slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 20px;
+  height: 20px;
+  margin-top: -7px;
+  border-radius: 50%;
+  border: 2px solid var(--gn-blue);
+  background: var(--bg-elevated);
+  box-shadow: 0 2px 5px rgba(20, 35, 66, 0.26);
+  transition:
+    transform 140ms ease,
+    box-shadow 140ms ease;
+}
+.slider::-moz-range-thumb {
+  width: 20px;
+  height: 20px;
+  box-sizing: border-box;
+  border-radius: 50%;
+  border: 2px solid var(--gn-blue);
+  background: var(--bg-elevated);
+  box-shadow: 0 2px 5px rgba(20, 35, 66, 0.26);
+}
+.slider:hover::-webkit-slider-thumb {
+  transform: scale(1.08);
+}
+.slider:active::-webkit-slider-thumb {
+  transform: scale(1.14);
+  box-shadow:
+    0 0 0 6px color-mix(in srgb, var(--gn-blue) 16%, transparent),
+    0 2px 6px rgba(20, 35, 66, 0.26);
+}
+.slider:focus-visible,
+.pdfSlider:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+  border-radius: 999px;
+}
+
+.pdfOpacity {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  height: 28px;
+  padding-left: 10px;
+  border-left: 1px solid var(--separator);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.4px;
+  color: var(--label-tertiary);
+}
+
+.pdfSlider {
+  width: 64px;
+  height: 24px;
+  flex: none;
+}
+.pdfSlider::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 999px;
+  background: linear-gradient(to right, var(--gn-blue) 0 var(--pct, 50%), var(--fill-strong) var(--pct, 50%) 100%);
+}
+.pdfSlider::-moz-range-track {
+  height: 4px;
+  border-radius: 999px;
+  background: var(--fill-strong);
+}
+.pdfSlider::-moz-range-progress {
+  height: 4px;
+  border-radius: 999px;
+  background: var(--gn-blue);
+}
+.pdfSlider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 16px;
+  height: 16px;
+  margin-top: -6px;
+  border-radius: 50%;
+  border: 2px solid var(--gn-blue);
+  background: var(--bg-elevated);
+  box-shadow: 0 1px 4px rgba(20, 35, 66, 0.26);
+}
+.pdfSlider::-moz-range-thumb {
+  width: 16px;
+  height: 16px;
+  box-sizing: border-box;
+  border-radius: 50%;
+  border: 2px solid var(--gn-blue);
+  background: var(--bg-elevated);
+  box-shadow: 0 1px 4px rgba(20, 35, 66, 0.26);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .tool:hover:not(.toolActive),
+  .action:hover:not(:disabled),
+  .customize:hover {
+    background: var(--fill);
+    color: var(--label);
+  }
+  .paletteTrigger:hover {
+    transform: scale(1.06);
+  }
+  .colorBtn:hover {
+    background: var(--fill);
+  }
+  .colorBtn:hover .swatch {
+    transform: scale(1.06);
+  }
+  .colorBtnActive:hover .swatch {
+    transform: scale(0.9);
+  }
+}
+
+/* ── Phones: top dock, scrollable rail, larger targets ─────────────────── */
+
+@media (max-width: 759px) {
+  .toolbar {
+    top: calc(env(safe-area-inset-top) + 48px + var(--tabs-h, 0px));
   }
 
-  .selectionBar {
-    flex: 1 0 100%;
+  .panel {
+    padding: 8px 8px 7px;
+    animation: bar-in 380ms cubic-bezier(0.16, 1, 0.3, 1);
   }
 
   .tools {
     order: 1;
+    gap: 2px;
+    min-height: 0;
+    margin: 0 -2px;
+    padding: 2px 2px 0;
+    overflow-x: auto;
+    scrollbar-width: none;
+    overscroll-behavior-x: contain;
+    -webkit-overflow-scrolling: touch;
+  }
+  .tools::-webkit-scrollbar {
+    display: none;
+  }
+
+  .history {
+    gap: 2px;
+  }
+
+  .toolScroll {
     flex: none;
+    overflow: visible;
+    gap: 2px;
   }
 
-  .strip {
+  .tool {
+    width: 44px;
+    height: 44px;
+    border-radius: 14px;
+  }
+
+  .tool svg,
+  .action svg,
+  .customize svg {
+    width: 21px;
+    height: 21px;
+  }
+
+  .action,
+  .customize,
+  .history .action {
+    width: 44px;
+    height: 44px;
+    border-radius: 14px;
+  }
+
+  .extras {
+    gap: 2px;
+  }
+
+  .divider {
+    margin: 0 4px;
+  }
+
+  .selectionBar {
+    order: 0;
+  }
+
+  .context {
     order: 2;
-    flex: 1 1 160px;
-    min-width: 0;
-    padding: 3px 4px 3px 8px;
+    gap: 6px;
+    margin-top: 4px;
+    margin-bottom: 0;
+    padding-top: 6px;
+    padding-bottom: 2px;
+    border-top: 1px solid var(--separator);
+    border-bottom: none;
   }
 
-  .strip + .tools {
-    border-top: none;
-    padding-top: 0;
-    border-right: 0.5px solid var(--separator);
-    padding-right: 4px;
+  .palette {
+    gap: 0;
+    padding: 2px;
+    margin: -2px 0;
+  }
+
+  .paletteTrigger {
+    width: 40px;
+    height: 40px;
+    margin: 0 1px;
+  }
+
+  .colorBtn {
+    width: 38px;
+    height: 40px;
+  }
+
+  .swatch {
+    width: 26px;
+    height: 26px;
+  }
+
+  .widthControl {
+    order: -1;
+    gap: 6px;
+    padding: 0 8px 0 0;
+    border-left: none;
+    border-right: 1px solid var(--separator);
+  }
+
+  .widthLabel {
+    display: none;
+  }
+
+  .sizePreview {
+    width: 32px;
+  }
+
+  .slider {
+    width: 70px;
+  }
+
+  .pdfOpacity {
+    gap: 4px;
+    padding-left: 8px;
+  }
+
+  .pdfSlider {
+    width: 48px;
+  }
+
+  .toolbar.inPane {
+    top: 48px;
   }
 }

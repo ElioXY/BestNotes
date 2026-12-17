@@ -421,6 +421,7 @@ export function SettingsSheet({ open, onClose, section: initial = 'root' }: { op
             </div>
           </Group>
           <Toggle label="Rechazo de palma" value={settings.palmRejection} onChange={(v) => setSettings({ palmRejection: v })} />
+          <Toggle label="Formas automáticas (círculo, cuadrado, triángulo, estrella…)" value={settings.shapeRecognition !== false} onChange={(v) => setSettings({ shapeRecognition: v })} />
           <Toggle label="Cinta adhesiva (tape)" value={settings.enableTape} onChange={(v) => setSettings({ enableTape: v })} />
           <Toggle label="Lazo de selección" value={settings.enableLasso} onChange={(v) => setSettings({ enableLasso: v })} />
           <Toggle label="Borrador por trazo" value={settings.eraserMode === 'stroke'} onChange={(v) => setSettings({ eraserMode: v ? 'stroke' : 'pixel' })} />

@@ -81,8 +81,21 @@ export function drawStroke(ctx: CanvasRenderingContext2D, stroke: InkStroke, sca
       return;
     }
   }
+  const pts = stroke.points;
+  const closedPolygon =
+    stroke.tool === 'pen' &&
+    (!stroke.pressures || stroke.pressures.length !== pts.length) &&
+    pts.length >= 4 &&
+    pts.length <= 12 &&
+    Math.hypot(pts[0].x - pts[pts.length - 1].x, pts[0].y - pts[pts.length - 1].y) < 1;
   ctx.beginPath();
-  traceSmooth(ctx, stroke.points, scale);
+  if (closedPolygon) {
+    // Snapped polygons (squares, triangles, hexagons, stars…) keep crisp corners instead of smooth curves.
+    ctx.moveTo(pts[0].x * scale, pts[0].y * scale);
+    for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i].x * scale, pts[i].y * scale);
+  } else {
+    traceSmooth(ctx, pts, scale);
+  }
   ctx.stroke();
   ctx.restore();
 }

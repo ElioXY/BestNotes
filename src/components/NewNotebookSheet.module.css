@@ -1,19 +1,58 @@
+@keyframes nns-rise {
+  from {
+    opacity: 0;
+    translate: 0 12px;
+  }
+  to {
+    opacity: 1;
+    translate: 0 0;
+  }
+}
+
+@keyframes nns-pop {
+  from {
+    opacity: 0;
+    scale: 0.9;
+    rotate: -4deg;
+  }
+  to {
+    opacity: 1;
+    scale: 1;
+    rotate: 0deg;
+  }
+}
+
+@keyframes nns-wiggle {
+  0%,
+  100% {
+    rotate: 0deg;
+  }
+  30% {
+    rotate: -12deg;
+  }
+  70% {
+    rotate: 10deg;
+  }
+}
+
 .dialog {
-  width: min(94vw, 440px);
-  max-height: 88dvh;
+  width: min(94vw, 500px);
+  max-height: 90dvh;
   padding-bottom: 0;
-  border-radius: 22px;
+  border-radius: 24px;
 }
 
 .preview {
+  animation: nns-rise 360ms var(--ease-out) both;
   display: flex;
   gap: 18px;
-  padding: 6px 0 14px;
+  padding: 4px 0 12px;
   align-items: stretch;
 }
 
 .previewCover {
-  width: 104px;
+  animation: nns-pop 440ms var(--ease-spring) 80ms both;
+  width: 108px;
   aspect-ratio: 0.74;
   flex: none;
 }
@@ -26,34 +65,66 @@
   flex: 1;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 8px;
   min-width: 0;
 }
 
 .titleInput {
-  border: none;
+  border: 1px solid transparent;
   outline: none;
   background: var(--fill);
-  border-radius: 10px;
-  height: 42px;
+  border-radius: 12px;
+  height: 44px;
   padding: 0 12px;
-  font-size: 15px;
+  font-size: 15.5px;
   font-weight: 600;
+}
+
+.titleInput:focus {
+  background: var(--bg-elevated);
+  border-color: var(--accent);
+}
+
+.templateHint {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--accent-strong);
+  line-height: 1.3;
+}
+
+.templateHint svg {
+  flex: none;
+  animation: nns-wiggle 3.2s ease-in-out infinite;
 }
 
 .row {
+  animation: nns-rise 360ms var(--ease-out) both;
   display: flex;
   flex-direction: column;
   gap: 8px;
-  padding: 6px 0;
+  padding: 7px 0;
+}
+
+.row:nth-of-type(2) {
+  animation-delay: 55ms;
+}
+.row:nth-of-type(3) {
+  animation-delay: 110ms;
+}
+.row:nth-of-type(n + 4) {
+  animation-delay: 165ms;
 }
 
 .label {
-  font-size: 12px;
-  font-weight: 600;
+  font-size: 11.5px;
+  font-weight: 700;
   color: var(--label-secondary);
   text-transform: uppercase;
-  letter-spacing: 0.4px;
+  letter-spacing: 0.5px;
 }
 
 .chips {
@@ -63,12 +134,17 @@
 }
 
 .chip {
-  height: 32px;
+  transition:
+    background-color 160ms ease,
+    color 160ms ease,
+    scale 150ms var(--ease-out);
+  height: 34px;
   padding: 0 12px;
-  border-radius: 8px;
+  border-radius: 10px;
   background: var(--fill);
   font-size: 13px;
-  font-weight: 500;
+  font-weight: 600;
+  color: var(--label-secondary);
 }
 
 .chipActive {
@@ -84,20 +160,20 @@
 }
 
 .swatch {
-  width: 30px;
-  height: 30px;
+  width: 32px;
+  height: 32px;
   border-radius: 50%;
-  box-shadow: inset 0 0 0 0.5px rgba(0, 0, 0, 0.1);
+  box-shadow: inset 0 0 0 0.5px rgba(0, 0, 0, 0.12);
   transition: transform 120ms;
 }
 .swatchActive {
   box-shadow: 0 0 0 2px var(--bg-elevated), 0 0 0 4px var(--label);
-  transform: scale(0.92);
+  transform: scale(0.9);
 }
 
 .swatchCustom {
-  width: 30px;
-  height: 30px;
+  width: 32px;
+  height: 32px;
   border-radius: 50%;
   border: 1.5px dashed var(--separator);
   display: flex;
@@ -107,25 +183,27 @@
 }
 
 .colorInput {
-  width: 34px;
-  height: 30px;
+  width: 36px;
+  height: 32px;
   border: none;
   background: none;
 }
 
 .actions {
+  animation: nns-rise 360ms var(--ease-out) 200ms both;
   display: flex;
   gap: 10px;
-  margin-top: 18px;
+  margin-top: 14px;
   padding-top: 14px;
+  border-top: 1px solid color-mix(in srgb, var(--separator) 60%, transparent);
 }
 
 .primary,
 .secondary {
-  height: 46px;
-  border-radius: 12px;
+  height: 48px;
+  border-radius: 14px;
   font-size: 15px;
-  font-weight: 600;
+  font-weight: 700;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -133,12 +211,19 @@
 }
 
 .primary {
+  transition:
+    translate 160ms var(--ease-out),
+    box-shadow 180ms ease,
+    background-color 160ms ease,
+    scale 150ms var(--ease-out);
   flex: 1;
-  background: var(--label);
-  color: var(--bg-elevated);
+  background: var(--accent);
+  color: #fffdf9;
+  box-shadow: 0 8px 20px color-mix(in srgb, var(--accent) 32%, transparent);
 }
 
 .secondary {
   padding: 0 16px;
   background: var(--fill);
+  color: var(--label);
 }
