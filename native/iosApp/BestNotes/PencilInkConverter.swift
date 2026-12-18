@@ -48,7 +48,7 @@ enum PencilInkConverter {
                 StrokeData(
                     id: UUID().uuidString.lowercased(),
                     tool: isMarker ? "highlighter" : "pen",
-                    color: rgba.hex,
+                    color: stroke.ink.color.hexString,
                     width: width,
                     opacity: opacity,
                     points: points,
