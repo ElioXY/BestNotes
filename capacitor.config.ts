@@ -25,9 +25,6 @@ const config: CapacitorConfig = {
       resize: 'body',
       style: 'default',
     },
-    StatusBar: {
-      overlaysWebView: false,
-    },
   },
 };
 

@@ -53,7 +53,7 @@ pub fn router(state: AppState) -> Router {
         .route("/api/logout", post(logout))
         .route("/api/push", post(push))
         .route("/api/pull", post(pull))
-        .route("/api/blob/:id", put(put_blob).get(get_blob))
+        .route("/api/blob/{id}", put(put_blob).get(get_blob))
         .with_state(state)
 }
 

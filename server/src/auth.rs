@@ -5,7 +5,7 @@
 //! bytes (hex) handed to the client; only their SHA-256 is stored server-side.
 
 use axum::http::{header, HeaderMap, Uri};
-use rand::RngCore;
+use rand::Rng;
 use sha2::{Digest, Sha256};
 
 use crate::db;
@@ -20,7 +20,7 @@ pub fn sha256_hex(input: &str) -> String {
 /// Generates a fresh session token (64 hex chars) and returns `(token, token_hash)`.
 pub fn new_session_token() -> (String, String) {
     let mut bytes = [0u8; 32];
-    rand::thread_rng().fill_bytes(&mut bytes);
+    rand::rng().fill_bytes(&mut bytes);
     let token = hex::encode(bytes);
     let hash = sha256_hex(&token);
     (token, hash)

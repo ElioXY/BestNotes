@@ -1,5 +1,5 @@
 /** Native shell glue: status bar, keyboard, back button, haptics. */
-import { Capacitor } from '@capacitor/core';
+import { Capacitor, SystemBars, SystemBarsStyle } from '@capacitor/core';
 import { useUI } from '../store/ui';
 
 export const isNative = () => Capacitor.isNativePlatform();
@@ -7,8 +7,7 @@ export const isNative = () => Capacitor.isNativePlatform();
 export async function initNativeShell() {
   if (!Capacitor.isNativePlatform()) return;
 
-  const [{ StatusBar, Style }, { Keyboard }, { App }, { Haptics, ImpactStyle }] = await Promise.all([
-    import('@capacitor/status-bar'),
+  const [{ Keyboard }, { App }, { Haptics, ImpactStyle }] = await Promise.all([
     import('@capacitor/keyboard'),
     import('@capacitor/app'),
     import('@capacitor/haptics'),
@@ -16,10 +15,7 @@ export async function initNativeShell() {
 
   const dark = window.matchMedia('(prefers-color-scheme: dark)');
   const paintStatusBar = () => {
-    void StatusBar.setStyle({ style: dark.matches ? Style.Dark : Style.Light });
-    if (Capacitor.getPlatform() === 'android') {
-      void StatusBar.setBackgroundColor({ color: dark.matches ? '#000000' : '#F5F5F7' });
-    }
+    void SystemBars.setStyle({ style: dark.matches ? SystemBarsStyle.Dark : SystemBarsStyle.Light });
   };
   paintStatusBar();
   dark.addEventListener('change', paintStatusBar);

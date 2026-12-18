@@ -32,7 +32,7 @@ on:
 jobs:
   build:
     name: Build ipa
-    runs-on: macos-15
+    runs-on: xcode-27
     timeout-minutes: 45
     steps:
       - name: Checkout
@@ -41,7 +41,7 @@ jobs:
       - name: Setup Node
         uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: 24
           cache: npm
 
       - name: Install JS dependencies
@@ -52,11 +52,6 @@ jobs:
 
       - name: Sync Capacitor iOS project
         run: npx cap sync ios
-
-      - name: Install CocoaPods
-        run: |
-          cd ios/App
-          pod install
 
       - name: Build app
         env:

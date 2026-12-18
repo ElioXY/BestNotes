@@ -21,7 +21,7 @@ entre dispositivos con un servidor propio escrito en **Rust**.
 | iOS | `dist-ios/BestNotes.ipa` (1,6 MB) | Sin firmar. Se firma con tu Apple ID al instalarlo. |
 
 Los dos binarios salen de la misma base de código. GitHub Actions compila el `.apk`
-(workflow **Android Build**, Ubuntu) y el `.ipa` (workflow **iOS Build**, macOS 15) sin
+(workflow **Android Build**, Ubuntu) y el `.ipa` (workflow **iOS Build**, Xcode 27) sin
 necesidad de Mac ni de Android Studio. Descarga el artifact `apk` o `ipa` de la última ejecución.
 
 ### Instalar el APK (Android)
@@ -38,7 +38,7 @@ necesidad de Mac ni de Android Studio. Descarga el artifact `apk` o `ipa` de la 
 El `.ipa` va **sin firmar** (el repo no tiene cuenta de Apple Developer). iOS solo instala
 apps firmadas, así que hay que firmarlo con tu Apple ID. Opciones sin Mac:
 
-- **Sideloadly** (Windows): arrastra `BestNotes.ipa`, entra con tu Apple ID y pulsa Start. iOS 14+.
+- **Sideloadly** (Windows): arrastra `BestNotes.ipa`, entra con tu Apple ID y pulsa Start. iOS 16+.
   El certificado gratuito dura 7 días; Sideloadly lo renueva.
 - **AltStore / SideStore**: instala el IPA por Wi-Fi y renueva la firma sola.
 - **MobAI Builder**: `builder ios distribute` hace la re-firma con tu Apple ID y lo instala OTA.
@@ -50,6 +50,8 @@ IPA firmado listo para TestFlight/App Store.
 ---
 
 ## 2. Ejecutar en desarrollo
+
+Requiere **Node 24** o superior.
 
 ```bash
 npm install
@@ -67,7 +69,7 @@ npx cap open ios        # Xcode (solo macOS)
 
 ### Android (Windows, sin Android Studio)
 
-Requisitos: JDK 21 y Android SDK (build-tools 35, platform 35).
+Requisitos: JDK 21 y Android SDK (build-tools 37, platform 37.0).
 
 ```powershell
 $env:JAVA_HOME="C:\ruta\jdk-21"
@@ -162,8 +164,8 @@ src/
   ai/            cliente streaming para los 5 proveedores
   sync/          protocolo cliente ↔ servidor Rust
 server/          backend de sincronización en Rust (axum + SQLite)
-android/         proyecto nativo (Capacitor 7)
-ios/             proyecto nativo (Capacitor 7 + Xcode scheme compartido)
+android/         proyecto nativo (Capacitor 9)
+ios/             proyecto nativo (Capacitor 9 + Xcode scheme compartido)
 ```
 
 - Datos locales: IndexedDB (`bestnotes.library.v1`) + Preferences para ajustes. Los PDF se guardan como blobs.

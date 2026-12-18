@@ -12,7 +12,7 @@ export async function loadPdfDocument(pdfId: string) {
     doc = (async () => {
       const data = await pdfBlobs.get(pdfId);
       if (!data) throw new Error('No se encontró el archivo PDF');
-      const task = pdfjsLib.getDocument({ data: new Uint8Array(data), isEvalSupported: false, useSystemFonts: true });
+      const task = pdfjsLib.getDocument({ data: new Uint8Array(data), useSystemFonts: true });
       return task.promise;
     })();
     cache.set(pdfId, doc);
@@ -49,7 +49,7 @@ export async function renderPdfPage(pdfId: string, pageIndex: number, rotation: 
     const ctx = canvas.getContext('2d')!;
     ctx.fillStyle = '#fff';
     ctx.fillRect(0, 0, canvas.width, canvas.height);
-    await page.render({ canvasContext: ctx, viewport } as any).promise;
+    await page.render({ canvas, viewport }).promise;
     return { canvas, aspect: canvas.width / canvas.height };
   })();
   pageRenderCache.set(key, p);
