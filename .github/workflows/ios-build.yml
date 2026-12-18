@@ -1,6 +1,7 @@
 name: iOS Build
 
 # Builds the native iOS app (SwiftUI + PencilKit + Shared.framework KMP) unsigned on a macOS runner.
+# Requires JDK 21 for the Gradle shared framework phase.
 # The .ipa is signed later with the user's Apple ID (Sideloadly, AltStore, etc.).
 
 on:
