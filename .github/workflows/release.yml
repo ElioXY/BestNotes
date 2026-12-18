@@ -176,7 +176,9 @@ jobs:
             ### Notas
             - La app web/Capacitor anterior sigue en `src/` como referencia.
             - El IPA no está firmado: requiere firma con Apple ID o certificado de desarrollador.
-            - Las ventanas flotantes usan WebKit/WebView solo para mostrar la web o el vídeo; el resto de la interfaz es nativa.
+            - Las ventanas flotantes usan WebKit/WebView solo para mostrar la web o el vídeo; el contenedor y el resto de la interfaz son nativos. La ventana no tiene barra de direcciones ni botones de historial.
+            - En iOS, los trazos creados en Android se dibujan como capa de papel y no se editan con las herramientas de PencilKit. Los trazos de PencilKit sí se envían como vectores y se ven en Android.
+            - El proyecto está compilado y verificado en CI; falta probar en dispositivos físicos con Apple Pencil y lápiz Android.
           files: |
             dist/BestNotes-android.apk
             dist/BestNotes-unsigned.ipa
