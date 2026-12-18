@@ -1,8 +1,7 @@
 name: iOS Build
 
-# Builds an unsigned .ipa on a GitHub-hosted macOS runner, so the app can be
-# built without a Mac. The .ipa is signed later with the user's Apple ID
-# (Sideloadly, AltStore or `builder ios distribute`).
+# Builds the native iOS app (SwiftUI + PencilKit) unsigned on a macOS runner.
+# The .ipa is signed later with the user's Apple ID (Sideloadly, AltStore, etc.).
 
 on:
   workflow_dispatch:
@@ -20,38 +19,30 @@ on:
   push:
     branches: [main]
     paths:
-      - 'src/**'
-      - 'index.html'
-      - 'package.json'
-      - 'package-lock.json'
-      - 'vite.config.ts'
-      - 'capacitor.config.ts'
-      - 'ios/**'
+      - 'native/iosApp/**'
       - '.github/workflows/ios-build.yml'
 
 jobs:
   build:
-    name: Build ipa
+    name: Build native ipa
     runs-on: xcode-27
     timeout-minutes: 45
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Setup Node
-        uses: actions/setup-node@v4
-        with:
-          node-version: 24
-          cache: npm
+      - name: Install XcodeGen
+        run: |
+          set -euo pipefail
+          if ! command -v xcodegen >/dev/null 2>&1; then
+            brew install xcodegen
+          fi
 
-      - name: Install JS dependencies
-        run: npm ci --no-audit --no-fund
-
-      - name: Build web bundle
-        run: npm run build
-
-      - name: Sync Capacitor iOS project
-        run: npx cap sync ios
+      - name: Generate Xcode project
+        run: |
+          set -euo pipefail
+          cd native/iosApp
+          xcodegen generate
 
       - name: Build app
         env:
@@ -59,12 +50,12 @@ jobs:
         run: |
           set -euo pipefail
           xcodebuild \
-            -workspace ios/App/App.xcworkspace \
-            -scheme App \
+            -project native/iosApp/BestNotes.xcodeproj \
+            -scheme BestNotes \
             -configuration "$CONFIGURATION" \
             -sdk iphoneos \
             -destination 'generic/platform=iOS' \
-            -derivedDataPath ios/build \
+            -derivedDataPath native/iosApp/build \
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY="" \
@@ -75,7 +66,7 @@ jobs:
           CONFIGURATION: ${{ github.event.inputs.configuration || 'Release' }}
         run: |
           set -euo pipefail
-          APP_PATH="ios/build/Build/Products/${CONFIGURATION}-iphoneos/App.app"
+          APP_PATH="native/iosApp/build/Build/Products/${CONFIGURATION}-iphoneos/BestNotes.app"
           test -d "$APP_PATH"
           mkdir -p Payload
           cp -R "$APP_PATH" Payload/

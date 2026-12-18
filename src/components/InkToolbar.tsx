@@ -1,6 +1,6 @@
-import type { CSSProperties } from 'react';
-import { Mic, Palette, Redo2, SlidersHorizontal, Sparkles, Undo2 } from 'lucide-react';
-import type { Tool, ToolbarToolId } from '../types';
+import type { CSSProperties, ReactNode } from 'react';
+import { Brush, Feather, Mic, Palette, PenLine, Redo2, SlidersHorizontal, Sparkles, Undo2 } from 'lucide-react';
+import type { PenStyle, Tool, ToolbarToolId } from '../types';
 import { TOOL_META } from './toolbarTools';
 import { HIGHLIGHTER_COLORS, INK_COLOR, PEN_COLORS, colorName, normalizeHex } from './colorPalette';
 import styles from './InkToolbar.module.css';
@@ -11,6 +11,8 @@ interface Props {
   onToggleRuler: () => void;
   color: string;
   penWidth: number;
+  penStyle: PenStyle;
+  onOpenPenSettings: () => void;
   highlighterColor: string;
   highlighterWidth: number;
   enableLasso: boolean;
@@ -44,6 +46,12 @@ interface Props {
 }
 
 const clampPct = (value: number) => `${Math.max(0, Math.min(100, value))}%`;
+
+const PEN_STYLE_META: Record<PenStyle, { label: string; icon: ReactNode }> = {
+  fountain: { label: 'Pluma', icon: <Feather size={15} aria-hidden="true" /> },
+  ballpoint: { label: 'Bolígrafo', icon: <PenLine size={15} aria-hidden="true" /> },
+  brush: { label: 'Pincel', icon: <Brush size={15} aria-hidden="true" /> },
+};
 
 export function InkToolbar(props: Props) {
   const {
@@ -271,6 +279,19 @@ export function InkToolbar(props: Props) {
                 style={{ '--pct': widthPct } as CSSProperties}
               />
             </div>
+
+            {isPen && (
+              <button
+                type="button"
+                className={styles.penOptionsBtn}
+                onClick={props.onOpenPenSettings}
+                aria-label={`Ajustes del bolígrafo: ${PEN_STYLE_META[props.penStyle].label}`}
+                title="Ajustes del bolígrafo"
+              >
+                {PEN_STYLE_META[props.penStyle].icon}
+                <span className={styles.penOptionsLabel}>{PEN_STYLE_META[props.penStyle].label}</span>
+              </button>
+            )}
 
             {props.pdfOpacity != null && (
               <label className={styles.pdfOpacity} title="Opacidad del PDF">

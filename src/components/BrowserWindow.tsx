@@ -1,4 +1,4 @@
-import { useRef, useState, type FormEvent, type PointerEvent as ReactPointerEvent } from 'react';
+import { useRef, useState, type CSSProperties, type FormEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
@@ -10,6 +10,7 @@ import {
   Maximize2,
   Minimize2,
   MonitorPlay,
+  MoveDiagonal2,
   PictureInPicture2,
   RotateCw,
   Search,
@@ -46,8 +47,10 @@ export function BrowserWindow({
   const [error, setError] = useState<string | null>(null);
   const [collapsed, setCollapsed] = useState(false);
   const [pos, setPos] = useState<{ x: number; y: number } | null>(null);
+  const [size, setSize] = useState<{ w: number; h: number } | null>(null);
   const boxRef = useRef<HTMLElement>(null);
   const dragRef = useRef<{ dx: number; dy: number } | null>(null);
+  const resizeRef = useRef<{ x: number; y: number; w: number; h: number; left: number; top: number } | null>(null);
 
   const currentUrl = histIndex >= 0 ? history[histIndex] ?? '' : '';
   const ytId = currentUrl ? parseYouTubeId(currentUrl) : null;
@@ -118,11 +121,52 @@ export function BrowserWindow({
     dragRef.current = null;
   };
 
+  const startResize = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (collapsed) return;
+    const el = boxRef.current;
+    if (!el) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const rect = el.getBoundingClientRect();
+    const left = Math.min(Math.max(4, rect.left), Math.max(4, window.innerWidth - rect.width - 4));
+    const top = Math.min(Math.max(4, rect.top), Math.max(4, window.innerHeight - rect.height - 4));
+    setPos({ x: left, y: top });
+    setSize({ w: rect.width, h: rect.height });
+    resizeRef.current = { x: e.clientX, y: e.clientY, w: rect.width, h: rect.height, left, top };
+    e.currentTarget.setPointerCapture(e.pointerId);
+  };
+
+  const moveResize = (e: ReactPointerEvent<HTMLDivElement>) => {
+    const r = resizeRef.current;
+    if (!r) return;
+    const minW = Math.min(300, Math.max(220, window.innerWidth - 8));
+    const minH = Math.min(270, Math.max(200, window.innerHeight - 8));
+    const maxW = Math.max(minW, window.innerWidth - r.left - 4);
+    const maxH = Math.max(minH, window.innerHeight - r.top - 4);
+    const w = Math.min(Math.max(minW, r.w + e.clientX - r.x), maxW);
+    const h = Math.min(Math.max(minH, r.h + e.clientY - r.y), maxH);
+    setSize({ w, h });
+  };
+
+  const endResize = () => {
+    resizeRef.current = null;
+  };
+
+  const style: CSSProperties = {};
+  if (pos) {
+    style.left = pos.x;
+    style.top = pos.y;
+  }
+  if (size && !collapsed) {
+    style.width = size.w;
+    style.height = size.h;
+  }
+
   return (
     <aside
       ref={boxRef}
       className={`${styles.window} ${pos ? styles.floating : ''} ${collapsed ? styles.collapsed : ''}`}
-      style={pos ? { left: pos.x, top: pos.y } : undefined}
+      style={pos || size ? style : undefined}
       aria-label="Navegador flotante"
     >
       <header
@@ -258,6 +302,21 @@ export function BrowserWindow({
               </button>
             </div>
           )}
+        </div>
+      )}
+
+      {!collapsed && (
+        <div
+          className={styles.resizeBar}
+          role="separator"
+          aria-label="Redimensionar ventana"
+          title="Arrastra para cambiar el tamaño"
+          onPointerDown={startResize}
+          onPointerMove={moveResize}
+          onPointerUp={endResize}
+          onPointerCancel={endResize}
+        >
+          <MoveDiagonal2 size={14} aria-hidden="true" />
         </div>
       )}
     </aside>

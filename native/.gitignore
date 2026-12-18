@@ -1,0 +1,11 @@
+.gradle/
+build/
+**/build/
+local.properties
+*.iml
+.idea/
+.DS_Store
+iosApp/BestNotes.xcodeproj/xcuserdata/
+iosApp/BestNotes.xcodeproj/project.xcworkspace/xcuserdata/
+iosApp/build/
+iosApp/BestNotes/Info.plist

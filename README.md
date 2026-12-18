@@ -1,5 +1,7 @@
 # BestNotes
 
+> **Migración nativa en curso:** la app móvil se está pasando a nativa (Kotlin Multiplatform + Jetpack Compose en Android, SwiftUI + PencilKit en iOS) en [`native/`](native/README.md). La versión web/Capacitor anterior sigue en `src/`, `android/` e `ios/` como referencia.
+
 App de notas (Android e iOS) con la estética de **GoodNotes** y las funciones de **Freenotes**:
 cuadernos con portadas, escritura a mano alzada con presión, PDF como fondo de página,
 resaltador, cinta (tape), lazo y selección, cajas de texto, imágenes, stickers, notas de voz,

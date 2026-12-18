@@ -6,16 +6,20 @@
  * synchronously. Committed ink lives in spatial tiles (512px) so scroll
  * never triggers a full repaint. Coordinates are always in page space.
  */
-import type { ImageItem, InkStroke, Page, Point, StickerItem, TextItem } from '../types';
+import type { ImageItem, InkStroke, Page, PenStyle, Point, StickerItem, StrokeLineStyle, TextItem } from '../types';
 import { drawStroke, pointInRect, strokeBounds, strokeHitsPoint, traceSmooth, type Rect } from './geometry';
 import { drawPaper, pageSize } from './paper';
+import { penWidthFactor, stabilizePoint } from './pen';
+import { polygonSelect } from './selection';
 import { recognizeShape } from './shapes';
-import { rulerContains, rulerEdgePoint, type RulerGuide } from './ruler';
+import { rulerAxes, rulerContains, rulerEdgePoint, rulerNearestEdge, type RulerEdge, type RulerGuide } from './ruler';
 
 export interface Transform {
   scale: number;
   offsetX: number;
   offsetY: number;
+  /** Device pixel ratio chosen by the page (lower when zoomed, to cap canvas memory). */
+  dpr?: number;
 }
 
 export type ToolState = {
@@ -25,6 +29,12 @@ export type ToolState = {
   eraserMode: 'stroke' | 'pixel';
   /** Snap hand-drawn lines, polygons, circles, ellipses, stars and hearts into clean shapes (default on). */
   recognizeShapes?: boolean;
+  penStyle?: PenStyle;
+  /** 0..1 pressure sensitivity. */
+  pressureSensitivity?: number;
+  /** 0..1 hand-jitter smoothing. */
+  stabilization?: number;
+  lineStyle?: StrokeLineStyle;
 };
 
 export interface PagePatch {
@@ -50,7 +60,14 @@ export class InkEngine {
   private imageCache = new Map<string, HTMLImageElement>();
   private paperDirty = true;
 
-  private drawing: { tool: ToolState['tool']; points: Point[]; pressures: number[]; guide?: boolean } | null = null;
+  private drawing: {
+    tool: ToolState['tool'];
+    points: Point[];
+    pressures: number[];
+    guide?: boolean;
+    edge?: RulerEdge;
+    raw?: Point;
+  } | null = null;
   private rulerGuide: RulerGuide | null = null;
   private selectionStart: Point | null = null;
   private selectionRect: Rect | null = null;
@@ -118,17 +135,32 @@ export class InkEngine {
   }
 
   setTool(tool: ToolState) {
-    if (this.tool.tool !== tool.tool) this.clearLaser();
+    const toolChanged = this.tool.tool !== tool.tool;
+    if (toolChanged) this.clearLaser();
     this.tool = tool;
     if (this.drawing && this.drawing.tool !== tool.tool) this.cancel();
-    this.selectionRect = null;
-    this.selectedStrokeIds = [];
+    // Lasso and select share the same selection, so you can pick one and move
+    // it with the other. Any other tool clears it and tells the toolbar.
+    if (toolChanged && tool.tool !== 'lasso' && tool.tool !== 'select') this.clearSelection();
     this.repaint();
     this.redrawLive();
   }
 
   setTransform(t: Transform) {
     this.transform = t;
+  }
+
+  private pixelRatio() {
+    return this.transform.dpr ?? Math.min(window.devicePixelRatio || 1, 3);
+  }
+
+  /** Project onto the ruler edge and move the stroke just outside it, like a real stencil. */
+  private rulerSnapPoint(guide: RulerGuide, x: number, y: number, edge: RulerEdge): Point {
+    const p = rulerEdgePoint(guide, { x, y }, edge);
+    const { nx, ny } = rulerAxes(guide);
+    const offset = (this.tool.penStyle === 'brush' ? 0.65 : 0.5) * this.tool.width + 7;
+    const side = edge === 'top' ? 1 : -1;
+    return { x: p.x + nx * offset * side, y: p.y + ny * offset * side };
   }
 
   /** Visible ruler used to snap strokes drawn on top of it to a straight line. */
@@ -143,7 +175,7 @@ export class InkEngine {
   /** Full repaint of the visible area (paper + tiles + objects). */
   repaint() {
     const { w, h } = pageSize(this.page.orientation);
-    const dpr = Math.min(window.devicePixelRatio || 1, 3);
+    const dpr = this.pixelRatio();
     const { scale } = this.transform;
     const needW = Math.round(w * scale * dpr);
     const needH = Math.round(h * scale * dpr);
@@ -187,7 +219,7 @@ export class InkEngine {
   /** Light repaint of committed content after an edit (tiles are already up to date). */
   private repaintInk() {
     const ctx = this.inkCtx;
-    const dpr = Math.min(window.devicePixelRatio || 1, 3);
+    const dpr = this.pixelRatio();
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.clearRect(0, 0, this.inkCanvas.width, this.inkCanvas.height);
     ctx.setTransform(dpr * this.transform.scale, 0, 0, dpr * this.transform.scale, 0, 0);
@@ -393,13 +425,14 @@ export class InkEngine {
     }
     if (tool === 'image') return;
     const guide = this.rulerGuide;
-    if (guide && (tool === 'pen' || tool === 'highlighter' || tool === 'tape') && rulerContains(guide, { x, y }, 10)) {
-      const start = rulerEdgePoint(guide, { x, y });
-      this.drawing = { tool, points: [start, start], pressures: [p], guide: true };
+    if (guide && (tool === 'pen' || tool === 'highlighter' || tool === 'tape') && rulerContains(guide, { x, y }, 18)) {
+      const edge = rulerNearestEdge(guide, { x, y });
+      const start = this.rulerSnapPoint(guide, x, y, edge);
+      this.drawing = { tool, points: [start, start], pressures: [p], guide: true, edge };
       this.redrawLive();
       return;
     }
-    this.drawing = { tool, points: [{ x, y, p }], pressures: [p] };
+    this.drawing = { tool, points: [{ x, y, p }], pressures: [p], raw: { x, y, p } };
     this.redrawLive();
     this.liveDrawn = 1;
   }
@@ -445,17 +478,30 @@ export class InkEngine {
     if (this.drawing.guide) {
       const guide = this.rulerGuide;
       if (!guide) return;
-      this.drawing.points[1] = rulerEdgePoint(guide, { x, y });
+      this.drawing.points[1] = this.rulerSnapPoint(guide, x, y, this.drawing.edge ?? 'top');
       this.redrawLive();
       return;
     }
     const pts = this.drawing.points;
     const last = pts[pts.length - 1];
-    if (last && Math.hypot(x - last.x, y - last.y) < 0.9) return;
     const p = pressure && pressure > 0 && pressure < 1 ? pressure : last?.p ?? 0.6;
-    pts.push({ x, y, p });
+    this.drawing.raw = { x, y, p };
+    let nx = x;
+    let ny = y;
+    if (this.drawing.tool === 'pen' && last && (this.tool.stabilization ?? 0) > 0) {
+      const smoothed = stabilizePoint(last, { x, y }, this.tool.stabilization ?? 0);
+      nx = smoothed.x;
+      ny = smoothed.y;
+    }
+    if (last && Math.hypot(nx - last.x, ny - last.y) < 0.9) return;
+    pts.push({ x: nx, y: ny, p });
     this.drawing.pressures.push(p);
-    this.drawLiveTail();
+    const style = this.tool.penStyle ?? 'fountain';
+    if (this.drawing.tool === 'pen' && (style === 'brush' || (this.tool.lineStyle ?? 'solid') !== 'solid')) {
+      this.redrawLive();
+    } else {
+      this.drawLiveTail();
+    }
   }
 
   pointerUp() {
@@ -479,14 +525,17 @@ export class InkEngine {
       this.selectedStrokeIds = polygonSelect(poly, this.page.strokes);
       const ids = this.selectedStrokeIds;
       const strokes = this.page.strokes.filter((s) => ids.includes(s.id));
-      const bounds = strokes.reduce<Rect | null>((acc, s) => unionRect(acc, strokeBounds(s)), null);
+      const tight = strokes.reduce<Rect | null>((acc, s) => unionRect(acc, strokeBounds(s)), null);
+      // Leave a visible, touch-friendly margin around the picked strokes.
+      const pad = 14;
+      const bounds = tight ? { x: tight.x - pad, y: tight.y - pad, w: tight.w + pad * 2, h: tight.h + pad * 2 } : null;
       this.selectionRect = bounds;
       this.repaintInk();
       this.onSelection?.(bounds, ids);
       this.redrawLive();
       return;
     }
-    const { tool: drawingTool, points, pressures, guide } = this.drawing;
+    const { tool: drawingTool, points, pressures, guide, edge, raw } = this.drawing;
     this.drawing = null;
     this.redrawLive();
     if (drawingTool !== 'pen' && drawingTool !== 'highlighter' && drawingTool !== 'tape') return;
@@ -495,14 +544,27 @@ export class InkEngine {
       if (!a || !b || Math.hypot(b.x - a.x, b.y - a.y) < 2) return;
       points.splice(0, points.length, a, b);
     }
+    if (drawingTool === 'pen' && !guide && !edge && (this.tool.stabilization ?? 0) > 0 && raw && points.length > 1) {
+      const last = points[points.length - 1];
+      if (Math.hypot(raw.x - last.x, raw.y - last.y) > 0.6) {
+        points.push({ x: raw.x, y: raw.y, p: raw.p ?? 0.6 });
+        pressures.push(raw.p ?? 0.6);
+      }
+    }
     if (points.length === 1 && drawingTool !== 'tape') {
       // A tap renders a dot — a tiny self-loop does that nicely.
       points.push({ x: points[0].x + 0.6, y: points[0].y + 0.6, p: points[0].p });
       pressures.push(pressures[0]);
     }
     const isMarker = drawingTool === 'highlighter' || drawingTool === 'tape';
+    const penStyle = this.tool.penStyle ?? 'fountain';
+    const pressureSensitivity = this.tool.pressureSensitivity ?? 1;
+    const lineStyle = this.tool.lineStyle ?? 'solid';
     let strokePoints = points;
-    let strokePressures: number[] | undefined = drawingTool === 'pen' && !guide ? pressures : undefined;
+    let strokePressures: number[] | undefined =
+      drawingTool === 'pen' && !guide && penStyle !== 'ballpoint' && pressureSensitivity > 0 && lineStyle === 'solid'
+        ? pressures
+        : undefined;
     if (drawingTool === 'pen' && !guide && this.tool.recognizeShapes !== false) {
       const snapped = recognizeShape(points);
       if (snapped) {
@@ -517,6 +579,7 @@ export class InkEngine {
       width: this.tool.width,
       opacity: isMarker ? (drawingTool === 'tape' ? 0.96 : 0.42) : 1,
       points: strokePoints,
+      ...(drawingTool === 'pen' ? { penStyle, pressureSensitivity, lineStyle } : {}),
       ...(strokePressures ? { pressures: strokePressures } : {}),
     };
     this.page = { ...this.page, strokes: [...this.page.strokes, stroke] };
@@ -678,7 +741,7 @@ export class InkEngine {
 
   redrawLive() {
     const ctx = this.liveCtx;
-    const dpr = Math.min(window.devicePixelRatio || 1, 3);
+    const dpr = this.pixelRatio();
     const { scale } = this.transform;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
@@ -696,7 +759,14 @@ export class InkEngine {
           width: this.tool.width,
           opacity: isMarker ? (tool === 'tape' ? 0.96 : 0.42) : 1,
           points,
-          ...(tool === 'pen' && !guide ? { pressures } : {}),
+          ...(tool === 'pen'
+            ? {
+                penStyle: this.tool.penStyle,
+                pressureSensitivity: this.tool.pressureSensitivity,
+                lineStyle: this.tool.lineStyle,
+                ...(!guide ? { pressures } : {}),
+              }
+            : {}),
         },
         1,
       );
@@ -737,7 +807,7 @@ export class InkEngine {
     const d = this.drawing;
     if (!d || d.tool === 'lasso' || d.tool === 'select') return;
     const ctx = this.liveCtx;
-    const dpr = Math.min(window.devicePixelRatio || 1, 3);
+    const dpr = this.pixelRatio();
     const { scale } = this.transform;
     ctx.setTransform(dpr * scale, 0, 0, dpr * scale, 0, 0);
     const isMarker = d.tool === 'highlighter' || d.tool === 'tape';
@@ -751,7 +821,9 @@ export class InkEngine {
       const prev = d.points[i - 1];
       const p = d.points[i];
       const pressure = d.tool === 'pen' ? (d.pressures[i] ?? 0.6) : 1;
-      ctx.lineWidth = this.tool.width * (d.tool === 'pen' ? 0.4 + 0.6 * Math.min(1, Math.max(0.15, pressure)) : 1);
+      ctx.lineWidth =
+        this.tool.width *
+        (d.tool === 'pen' ? penWidthFactor(this.tool.penStyle, pressure, this.tool.pressureSensitivity) : 1);
       ctx.beginPath();
       ctx.moveTo(prev.x, prev.y);
       ctx.lineTo(p.x, p.y);
@@ -794,29 +866,6 @@ function unionRect(a: Rect | null, b: Rect): Rect {
   const x = Math.min(a.x, b.x);
   const y = Math.min(a.y, b.y);
   return { x, y, w: Math.max(a.x + a.w, b.x + b.w) - x, h: Math.max(a.y + a.h, b.y + b.h) - y };
-}
-
-function polygonSelect(poly: Point[], strokes: InkStroke[]): string[] {
-  if (poly.length < 4) return [];
-  const ids: string[] = [];
-  for (const s of strokes) {
-    const inside = s.points.filter((p) => pointInPolygon(p, poly)).length;
-    if (inside >= Math.max(1, Math.ceil(s.points.length * 0.5))) ids.push(s.id);
-  }
-  return ids;
-}
-
-function pointInPolygon(p: Point, poly: Point[]) {
-  let inside = false;
-  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
-    const xi = poly[i].x;
-    const yi = poly[i].y;
-    const xj = poly[j].x;
-    const yj = poly[j].y;
-    const intersect = yi > p.y !== yj > p.y && p.x < ((xj - xi) * (p.y - yi)) / (yj - yi) + xi;
-    if (intersect) inside = !inside;
-  }
-  return inside;
 }
 
 export function wrapText(ctx: CanvasRenderingContext2D, text: string, maxWidth: number): string[] {

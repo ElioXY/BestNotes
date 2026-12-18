@@ -1,4 +1,12 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type PointerEvent as ReactPointerEvent,
+} from 'react';
 import {
   AtSign,
   ChevronDown,
@@ -11,6 +19,7 @@ import {
   Layers,
   ListTree,
   Lock,
+  Minus,
   MoreHorizontal,
   PenTool,
   Plus,
@@ -32,9 +41,9 @@ import { PdfBackground } from '../components/PdfBackground';
 import { PagePanel } from '../components/PagePanel';
 import { PageNavigator } from '../components/PageNavigator';
 import { InkToolbar } from '../components/InkToolbar';
-import { NotebookTabs } from '../components/NotebookTabs';
 import { ToolbarSheet } from '../components/ToolbarSheet';
 import { ColorPaletteSheet } from '../components/ColorPaletteSheet';
+import { PenSettingsSheet } from '../components/PenSettingsSheet';
 import { SettingsSheet } from '../components/SettingsSheet';
 import { ShareExportSheet } from '../components/ShareExportSheet';
 import { AIChatSheet } from '../components/AIChatSheet';
@@ -65,6 +74,11 @@ const rulerPageSize = (orientation?: Page['orientation']) =>
   orientation === 'landscape' ? { w: 1754, h: 1240 } : { w: 1240, h: 1754 };
 
 const HIGHLIGHT_PRESETS = ['#FFE45C', '#A8F0A0', '#9EE6FF', '#FFB3D1'];
+
+const ZOOM_MIN = 0.75;
+const ZOOM_MAX = 3;
+const ZOOM_STEP = 0.25;
+const clampZoom = (value: number) => Math.round(Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, value)) * 100) / 100;
 
 /** Thumbnails are skipped for long documents to keep scrolling at 60fps. */
 const PREVIEW_LIMIT = 24;
@@ -131,8 +145,17 @@ export function NotebookView({
   const [selectionCount, setSelectionCount] = useState(0);
   const [rulerOn, setRulerOn] = useState(false);
   const [ruler, setRuler] = useState<RulerGuide>(() => defaultRuler(1240, 1754));
+  const [showPenSettings, setShowPenSettings] = useState(false);
+  const [zoom, setZoom] = useState(1);
+  const [basePageWidth, setBasePageWidth] = useState(0);
 
   const scrollRef = useRef<HTMLDivElement>(null);
+  const zoomRef = useRef(1);
+  const pendingScrollRef = useRef<{ rx: number; ry: number; px: number; py: number } | null>(null);
+  const zoomTouches = useRef<Map<number, { x: number; y: number }>>(new Map());
+  const pinchRef = useRef<{ startDist: number; startZoom: number; lastMid: { x: number; y: number } } | null>(null);
+  const zoomRaf = useRef(0);
+  const pendingPinchZoom = useRef<{ zoom: number; x: number; y: number } | null>(null);
   const pageRefs = useRef<Record<string, HTMLDivElement | null>>({});
   const inkRefs = useRef<Record<string, InkPageHandle | null>>({});
   const recorder = useRef<MediaRecorder | null>(null);
@@ -176,6 +199,119 @@ export function NotebookView({
     const id = window.setInterval(() => setRecElapsed(Math.floor((Date.now() - recStartedAt.current) / 1000)), 500);
     return () => window.clearInterval(id);
   }, [recording]);
+
+  // Base page width, matching the CSS fit (width, height and max-width limits)
+  // so the zoomed page can grow in layout and keep canvas ink crisp.
+  useLayoutEffect(() => {
+    const scroll = scrollRef.current;
+    if (!scroll) return;
+    const measure = () => {
+      const style = getComputedStyle(scroll);
+      const padX = (parseFloat(style.paddingLeft) || 0) + (parseFloat(style.paddingRight) || 0);
+      const availW = scroll.clientWidth - padX;
+      if (availW <= 0) return;
+      if (mode === 'paged') {
+        setBasePageWidth(Math.max(160, availW - 16));
+        return;
+      }
+      const phone = window.matchMedia('(max-width: 759px)').matches;
+      const heightLimit = Math.max(160, (window.innerHeight - 194) * 0.707);
+      const designLimit = phone ? availW : Math.min(760, heightLimit);
+      setBasePageWidth(Math.max(160, Math.min(availW, designLimit)));
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(scroll);
+    window.addEventListener('resize', measure);
+    return () => {
+      ro.disconnect();
+      window.removeEventListener('resize', measure);
+    };
+  }, [mode, nb?.id]);
+
+  const applyZoom = useCallback((next: number, clientX?: number, clientY?: number) => {
+    const z = clampZoom(next);
+    if (Math.abs(z - zoomRef.current) < 0.004) return;
+    const scroll = scrollRef.current;
+    if (scroll) {
+      const rect = scroll.getBoundingClientRect();
+      const px = clientX == null ? rect.width / 2 : clientX - rect.left;
+      const py = clientY == null ? rect.height / 2 : clientY - rect.top;
+      pendingScrollRef.current = {
+        rx: scroll.scrollWidth > 0 ? (scroll.scrollLeft + px) / scroll.scrollWidth : 0.5,
+        ry: scroll.scrollHeight > 0 ? (scroll.scrollTop + py) / scroll.scrollHeight : 0.5,
+        px,
+        py,
+      };
+    }
+    zoomRef.current = z;
+    setZoom(z);
+  }, []);
+
+  const queueZoom = useCallback(
+    (next: number, clientX: number, clientY: number) => {
+      pendingPinchZoom.current = { zoom: next, x: clientX, y: clientY };
+      if (zoomRaf.current) return;
+      zoomRaf.current = requestAnimationFrame(() => {
+        zoomRaf.current = 0;
+        const pending = pendingPinchZoom.current;
+        pendingPinchZoom.current = null;
+        if (pending) applyZoom(pending.zoom, pending.x, pending.y);
+      });
+    },
+    [applyZoom],
+  );
+
+  // Keep the point under the pinch or button focal spot fixed after the layout changes.
+  useLayoutEffect(() => {
+    const pending = pendingScrollRef.current;
+    const scroll = scrollRef.current;
+    if (!pending || !scroll) return;
+    pendingScrollRef.current = null;
+    scroll.scrollLeft = Math.max(0, pending.rx * scroll.scrollWidth - pending.px);
+    scroll.scrollTop = Math.max(0, pending.ry * scroll.scrollHeight - pending.py);
+  }, [zoom, basePageWidth]);
+
+  useEffect(() => {
+    const scroll = scrollRef.current;
+    if (!scroll) return;
+    const onWheel = (e: WheelEvent) => {
+      if (!e.ctrlKey && !e.metaKey) return;
+      e.preventDefault();
+      const factor = Math.exp(-e.deltaY * 0.002);
+      applyZoom(zoomRef.current * factor, e.clientX, e.clientY);
+    };
+    scroll.addEventListener('wheel', onWheel, { passive: false });
+    return () => scroll.removeEventListener('wheel', onWheel);
+  }, [applyZoom, nb?.id]);
+
+  useEffect(() => {
+    if (embedded) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
+      const target = e.target as HTMLElement | null;
+      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)) return;
+      if (e.key === '+' || e.key === '=') {
+        e.preventDefault();
+        applyZoom(zoomRef.current + ZOOM_STEP);
+      } else if (e.key === '-') {
+        e.preventDefault();
+        applyZoom(zoomRef.current - ZOOM_STEP);
+      } else if (e.key === '0') {
+        e.preventDefault();
+        applyZoom(1);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [embedded, applyZoom]);
+
+  useEffect(
+    () => () => {
+      if (zoomRaf.current) cancelAnimationFrame(zoomRaf.current);
+    },
+    [],
+  );
 
   useEffect(() => {
     return () => {
@@ -232,6 +368,10 @@ export function NotebookView({
               : penWidth,
     eraserMode: settings.eraserMode,
     recognizeShapes: settings.shapeRecognition !== false,
+    penStyle: settings.penStyle ?? 'fountain',
+    pressureSensitivity: settings.penPressure ?? 0.8,
+    stabilization: settings.penStabilization ?? 0.2,
+    lineStyle: settings.penLineStyle ?? 'solid',
   };
 
   const setToolPersistent = (t: Tool) => {
@@ -247,11 +387,54 @@ export function NotebookView({
       return;
     }
     const dims = rulerPageSize(currentPage?.orientation);
-    setRuler(defaultRuler(dims.w, dims.h));
+    setRuler(defaultRuler(dims.w, dims.h, settings.rulerUnit));
     setRulerOn(true);
     if (tool !== 'pen' && tool !== 'highlighter' && tool !== 'tape') setToolPersistent('pen');
     haptic('light');
-    toast('Regla lista: muévela con el asa, gírala y dibuja encima para trazar líneas rectas');
+    toast('Regla lista: arrástrala con un dedo, gírala con dos dedos o toca dos veces para opciones');
+  };
+
+  const handleRulerChange = (next: RulerGuide) => {
+    setRuler(next);
+    if (next.unit && next.unit !== settings.rulerUnit) setSettings({ rulerUnit: next.unit });
+  };
+
+  const onScrollPointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (e.pointerType !== 'touch') return;
+    zoomTouches.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (zoomTouches.current.size === 2) {
+      if (currentPage) inkRefs.current[currentPage.id]?.cancelInput();
+      const pts = [...zoomTouches.current.values()];
+      pinchRef.current = {
+        startDist: Math.max(1, Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y)),
+        startZoom: zoomRef.current,
+        lastMid: { x: (pts[0].x + pts[1].x) / 2, y: (pts[0].y + pts[1].y) / 2 },
+      };
+    }
+  };
+
+  const onScrollPointerMove = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (e.pointerType !== 'touch' || !zoomTouches.current.has(e.pointerId)) return;
+    zoomTouches.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    const pinch = pinchRef.current;
+    if (!pinch || zoomTouches.current.size < 2) return;
+    const pts = [...zoomTouches.current.values()].slice(0, 2);
+    const dist = Math.max(1, Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y));
+    const mid = { x: (pts[0].x + pts[1].x) / 2, y: (pts[0].y + pts[1].y) / 2 };
+    const scroll = scrollRef.current;
+    if (scroll) {
+      scroll.scrollLeft -= mid.x - pinch.lastMid.x;
+      scroll.scrollTop -= mid.y - pinch.lastMid.y;
+    }
+    pinch.lastMid = mid;
+    const next = clampZoom(pinch.startZoom * (dist / pinch.startDist));
+    if (Math.abs(next - zoomRef.current) > 0.004) queueZoom(next, mid.x, mid.y);
+  };
+
+  const endScrollPointer = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (e.pointerType !== 'touch') return;
+    zoomTouches.current.delete(e.pointerId);
+    if (zoomTouches.current.size < 2) pinchRef.current = null;
   };
 
   const commit = (page: Page, patch: { addStrokes?: InkStroke[]; removeStrokeIds?: string[]; strokes?: InkStroke[] }) => {
@@ -577,8 +760,7 @@ export function NotebookView({
     : [];
 
   return (
-    <div className={`${styles.root} ${embedded ? styles.embedded : styles.withTabs}`}>
-      {!embedded && <NotebookTabs activeId={notebookId} />}
+    <div className={`${styles.root} ${embedded ? styles.embedded : ''}`}>
       <header className={styles.header}>
         <button
           className={styles.backBtn}
@@ -652,7 +834,11 @@ export function NotebookView({
 
       <div
         ref={scrollRef}
-        className={`${styles.scroll} scroll ${mode === 'continuous' ? styles.continuous : styles.paged} ${!hideBars ? styles.withBar : ''}`}
+        className={`${styles.scroll} scroll ${mode === 'continuous' ? styles.continuous : styles.paged} ${zoom > 1.001 ? styles.zoomed : ''} ${!hideBars ? styles.withBar : ''}`}
+        onPointerDown={onScrollPointerDown}
+        onPointerMove={onScrollPointerMove}
+        onPointerUp={endScrollPointer}
+        onPointerCancel={endScrollPointer}
         onScroll={(e) => {
           if (mode !== 'continuous') return;
           const host = e.currentTarget;
@@ -680,6 +866,7 @@ export function NotebookView({
                 background: highlightedPaperColor,
                 visibility: showPreview ? 'visible' : 'hidden',
                 animationDelay: `${Math.min(realIndex, 6) * 45}ms`,
+                ...(basePageWidth > 0 ? { width: basePageWidth * zoom, maxWidth: 'none', flex: 'none' } : null),
               }}
             >
               {showPreview ? (
@@ -701,7 +888,8 @@ export function NotebookView({
                     palmRejection={settings.palmRejection}
                     readOnly={page.kind === 'pdf' && !pdfPen}
                     rulerGuide={rulerOn && page.id === currentPage?.id ? ruler : null}
-                    onRulerChange={page.id === currentPage?.id ? setRuler : undefined}
+                    onRulerChange={page.id === currentPage?.id ? handleRulerChange : undefined}
+                    onRulerHide={() => setRulerOn(false)}
                     onCommit={(patch) => commit(page, patch)}
                     onSelectionChange={setSelectionCount}
                     onRequestText={(x, y) => setTextDraft({ page, x, y, value: '' })}
@@ -750,6 +938,8 @@ export function NotebookView({
             onToggleRuler={toggleRuler}
             color={penColor}
             penWidth={penWidth}
+            penStyle={settings.penStyle ?? 'fountain'}
+            onOpenPenSettings={() => setShowPenSettings(true)}
             highlighterColor={highlighterColor}
             highlighterWidth={highlighterWidth}
             enableLasso={settings.enableLasso}
@@ -762,7 +952,14 @@ export function NotebookView({
               handle?.deleteSelection();
               setSelectionCount(0);
             }}
-            onTool={setToolPersistent}
+            onTool={(t) => {
+              if (t === 'pen' && tool === 'pen') {
+                setShowPenSettings(true);
+                haptic('light');
+                return;
+              }
+              setToolPersistent(t);
+            }}
             onColor={(c) => setSettings({ penColor: c })}
             onPenWidth={(w) => setSettings({ penWidth: w })}
             onHighlighterColor={(c) => setSettings({ highlighterColor: c })}
@@ -788,6 +985,43 @@ export function NotebookView({
         </>
       )}
 
+      {/* Zoom control: pinch, Ctrl/⌘ + wheel or these buttons */}
+      <div
+        className={`${styles.zoomDock} ${recording ? styles.zoomDockUp : ''}`}
+        role="group"
+        aria-label="Zoom de la página"
+      >
+        <button
+          type="button"
+          className={styles.zoomBtn}
+          onClick={() => applyZoom(zoomRef.current - ZOOM_STEP)}
+          disabled={zoom <= ZOOM_MIN + 0.001}
+          aria-label="Reducir zoom"
+          title="Reducir zoom"
+        >
+          <Minus size={16} aria-hidden="true" />
+        </button>
+        <button
+          type="button"
+          className={styles.zoomPct}
+          onClick={() => applyZoom(1)}
+          aria-label={`Zoom ${Math.round(zoom * 100)} %. Restablecer al 100 %`}
+          title="Restablecer zoom al 100 %"
+        >
+          {Math.round(zoom * 100)}%
+        </button>
+        <button
+          type="button"
+          className={styles.zoomBtn}
+          onClick={() => applyZoom(zoomRef.current + ZOOM_STEP)}
+          disabled={zoom >= ZOOM_MAX - 0.001}
+          aria-label="Ampliar zoom"
+          title="Ampliar zoom"
+        >
+          <Plus size={16} aria-hidden="true" />
+        </button>
+      </div>
+
       {/* AI floating button */}
       {!embedded && (
         <button className={styles.aiFab} onClick={() => setShowChat(true)} aria-label="IA">
@@ -800,6 +1034,11 @@ export function NotebookView({
       <SettingsSheet open={showSettings} onClose={() => setShowSettings(false)} />
       <ToolbarSheet open={showToolbarSheet} onClose={() => setShowToolbarSheet(false)} />
       <ColorPaletteSheet open={showPalette} onClose={() => setShowPalette(false)} />
+      <PenSettingsSheet
+        open={showPenSettings}
+        onClose={() => setShowPenSettings(false)}
+        onOpenPalette={() => setShowPalette(true)}
+      />
       <ShareExportSheet open={showShare} onClose={() => setShowShare(false)} notebookId={nb.id} />
       <AIChatSheet
         open={showChat}

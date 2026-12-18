@@ -1,6 +1,6 @@
 name: Android Build
 
-# Builds a signed release .apk on a GitHub-hosted Ubuntu runner.
+# Builds the native Android app (Kotlin + Jetpack Compose) on Ubuntu.
 # The signing key is committed in android/ so CI builds update in place.
 
 on:
@@ -8,29 +8,25 @@ on:
   push:
     branches: [main]
     paths:
-      - 'src/**'
-      - 'index.html'
-      - 'package.json'
-      - 'package-lock.json'
-      - 'vite.config.ts'
-      - 'capacitor.config.ts'
-      - 'android/**'
+      - 'native/shared/**'
+      - 'native/androidApp/**'
+      - 'native/gradle/**'
+      - 'native/gradlew'
+      - 'native/build.gradle.kts'
+      - 'native/settings.gradle.kts'
+      - 'native/gradle.properties'
+      - 'android/keystore.properties'
+      - 'android/bestnotes-release.keystore'
       - '.github/workflows/android-build.yml'
 
 jobs:
   build:
-    name: Build apk
+    name: Build native apk
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-
-      - name: Setup Node
-        uses: actions/setup-node@v4
-        with:
-          node-version: 24
-          cache: npm
 
       - name: Setup Java
         uses: actions/setup-java@v4
@@ -47,33 +43,25 @@ jobs:
       - name: Install Android SDK packages
         run: |
           set -euo pipefail
-          sdkmanager "platform-tools" "platforms;android-37.0" "build-tools;37.0.0"
-          # API 37 installs as android-37.0, but AGP looks for android-37.
-          SDK_ROOT="${ANDROID_SDK_ROOT:-$ANDROID_HOME}"
-          if [ ! -e "$SDK_ROOT/platforms/android-37" ]; then
-            ln -s android-37.0 "$SDK_ROOT/platforms/android-37"
-          fi
+          sdkmanager "platform-tools" "platforms;android-36" "build-tools;36.0.0"
 
-      - name: Install JS dependencies
-        run: npm ci --no-audit --no-fund
-
-      - name: Build web bundle
-        run: npm run build
-
-      - name: Sync Capacitor Android project
-        run: npx cap sync android
-
-      - name: Build release APK
+      - name: Test shared module
         run: |
           set -euo pipefail
-          chmod +x android/gradlew
-          cd android
-          ./gradlew assembleRelease --no-daemon
+          chmod +x native/gradlew
+          cd native
+          ./gradlew :shared:testDebugUnitTest --no-daemon
+
+      - name: Build native release APK
+        run: |
+          set -euo pipefail
+          cd native
+          ./gradlew :androidApp:assembleRelease --no-daemon
 
       - name: Locate APK
         run: |
           set -euo pipefail
-          APK="android/app/build/outputs/apk/release/app-release.apk"
+          APK="native/androidApp/build/outputs/apk/release/androidApp-release.apk"
           test -f "$APK"
           cp "$APK" BestNotes-release.apk
           ls -lh BestNotes-release.apk

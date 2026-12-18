@@ -7,6 +7,8 @@ import { RulerOverlay } from './RulerOverlay';
 export interface InkPageHandle {
   renderToCanvas: (scale?: number) => HTMLCanvasElement;
   deleteSelection: () => void;
+  /** Drop the stroke in progress (for example when a pinch zoom starts). */
+  cancelInput: () => void;
 }
 
 interface Props {
@@ -18,6 +20,7 @@ interface Props {
   /** Visible ruler on this page; strokes drawn on its body snap to a straight line. */
   rulerGuide?: RulerGuide | null;
   onRulerChange?: (ruler: RulerGuide) => void;
+  onRulerHide?: () => void;
   onCommit: (patch: PagePatch) => void;
   onRequestText: (x: number, y: number) => void;
   onTapText?: (id: string | null) => void;
@@ -35,7 +38,7 @@ type Drag =
  * The component owns the pointer pipeline and hands samples to the engine.
  */
 export const InkPage = forwardRef<InkPageHandle, Props>(function InkPage(
-  { page, tool, palmRejection, readOnly = false, rulerGuide = null, onRulerChange, onCommit, onRequestText, onTapText, onSelectionChange, style },
+  { page, tool, palmRejection, readOnly = false, rulerGuide = null, onRulerChange, onRulerHide, onCommit, onRequestText, onTapText, onSelectionChange, style },
   ref,
 ) {
   const wrapRef = useRef<HTMLDivElement>(null);
@@ -66,6 +69,23 @@ export const InkPage = forwardRef<InkPageHandle, Props>(function InkPage(
       return out;
     },
     deleteSelection: () => engineRef.current?.deleteSelection(),
+    cancelInput: () => {
+      engineRef.current?.cancel();
+      const id = activePointer.current;
+      if (id !== null) {
+        try {
+          liveRef.current?.releasePointerCapture(id);
+        } catch {
+          /* ignore */
+        }
+      }
+      activePointer.current = null;
+      drag.current = null;
+      if (pendingResize.current) {
+        pendingResize.current = false;
+        updateRef.current();
+      }
+    },
   }));
 
   useEffect(() => {
@@ -87,8 +107,14 @@ export const InkPage = forwardRef<InkPageHandle, Props>(function InkPage(
         return;
       }
       rectRef.current = rect;
-      const scale = rect.width / (engine.page.orientation === 'landscape' ? 1754 : 1240);
-      const dpr = Math.min(window.devicePixelRatio || 1, 3);
+      const pageW = engine.page.orientation === 'landscape' ? 1754 : 1240;
+      const pageH = engine.page.orientation === 'landscape' ? 1240 : 1754;
+      const scale = rect.width / pageW;
+      // Zoom makes the page bigger; cap the backing store so three full-page
+      // canvases stay within a safe memory budget on phones and tablets.
+      const deviceDpr = Math.min(window.devicePixelRatio || 1, 3);
+      const maxDpr = Math.sqrt(6_000_000 / (pageW * pageH)) / scale;
+      const dpr = Math.max(0.5, Math.min(deviceDpr, maxDpr));
       const live = liveRef.current!;
       const width = Math.round(rect.width * dpr);
       const height = Math.round(rect.height * dpr);
@@ -96,7 +122,7 @@ export const InkPage = forwardRef<InkPageHandle, Props>(function InkPage(
         live.width = width;
         live.height = height;
       }
-      engine.setTransform({ scale, offsetX: 0, offsetY: 0 });
+      engine.setTransform({ scale, offsetX: 0, offsetY: 0, dpr });
       engine.repaint();
       engine.redrawLive();
     };
@@ -119,7 +145,17 @@ export const InkPage = forwardRef<InkPageHandle, Props>(function InkPage(
 
   useEffect(() => {
     engineRef.current?.setTool(tool);
-  }, [tool.tool, tool.color, tool.width, tool.eraserMode, tool.recognizeShapes]);
+  }, [
+    tool.tool,
+    tool.color,
+    tool.width,
+    tool.eraserMode,
+    tool.recognizeShapes,
+    tool.penStyle,
+    tool.pressureSensitivity,
+    tool.stabilization,
+    tool.lineStyle,
+  ]);
 
   useEffect(() => {
     engineRef.current?.setRulerGuide(rulerGuide);
@@ -152,7 +188,7 @@ export const InkPage = forwardRef<InkPageHandle, Props>(function InkPage(
       const contact = e.nativeEvent.width ?? 0;
       // A wide contact is a palm. A touch right after the pen is also a palm.
       if (contact > 40) return;
-      if (now - lastPenAt.current < 1500) return;
+      if (now - lastPenAt.current < 1500 && t !== 'lasso' && t !== 'select') return;
     }
     // The pen always wins: drop the finger stroke and start the pen stroke.
     if (e.pointerType === 'pen' && activePointer.current !== null && kind.current === 'touch') {
@@ -185,13 +221,17 @@ export const InkPage = forwardRef<InkPageHandle, Props>(function InkPage(
     }
     const p = pagePoint(e);
     const sel = engine.getSelection();
-    if (t === 'select' && sel && engine.selectedStrokeIds.length && p.x >= sel.x && p.x <= sel.x + sel.w && p.y >= sel.y && p.y <= sel.y + sel.h) {
+    const inSelection = !!sel && engine.selectedStrokeIds.length > 0 && p.x >= sel.x && p.x <= sel.x + sel.w && p.y >= sel.y && p.y <= sel.y + sel.h;
+    if ((t === 'select' || t === 'lasso') && inSelection) {
       drag.current = { kind: 'move', lastX: p.x, lastY: p.y };
       return;
     }
     if (t === 'select') {
       engine.clearSelection();
       drag.current = { kind: 'marquee' };
+    } else if (t === 'lasso') {
+      engine.clearSelection();
+      drag.current = { kind: 'draw' };
     } else {
       drag.current = { kind: 'draw' };
     }
@@ -283,7 +323,7 @@ export const InkPage = forwardRef<InkPageHandle, Props>(function InkPage(
         />
       )}
       {rulerGuide && !readOnly && onRulerChange && (
-        <RulerOverlay ruler={rulerGuide} pageW={size.w} pageH={size.h} onChange={onRulerChange} />
+        <RulerOverlay ruler={rulerGuide} pageW={size.w} pageH={size.h} onChange={onRulerChange} onHide={onRulerHide} />
       )}
     </div>
   );

@@ -44,10 +44,6 @@
   overflow: hidden;
 }
 
-.withTabs {
-  --tabs-h: 40px;
-}
-
 /* ── Split view pane ──────────────────────────────────────────────────── */
 
 .embedded .aiFab {
@@ -216,7 +212,17 @@
   padding: 0;
   display: flex;
   justify-content: center;
-  overflow: hidden;
+  overflow: auto;
+}
+
+/* When zoomed the page is wider than the viewport: align it to the start so
+   the whole surface can be reached by scrolling. */
+.continuous.zoomed {
+  align-items: flex-start;
+}
+
+.paged.zoomed {
+  justify-content: flex-start;
 }
 
 .pageWrap {
@@ -344,6 +350,99 @@
 }
 .addPageBtn:hover {
   color: var(--label);
+}
+
+/* ── Zoom control ──────────────────────────────────────────────────────── */
+
+.zoomDock {
+  animation: nb-fab-in 420ms var(--ease-spring) 80ms both;
+  transition: bottom 200ms var(--ease-out);
+  position: fixed;
+  left: 14px;
+  bottom: calc(env(safe-area-inset-bottom) + 20px);
+  z-index: 58;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 4px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--bg-elevated) 90%, transparent);
+  border: 0.5px solid var(--separator);
+  box-shadow:
+    0 0 0 0.5px var(--separator),
+    0 8px 22px rgba(20, 35, 66, 0.16);
+  backdrop-filter: var(--blur);
+  -webkit-backdrop-filter: var(--blur);
+}
+
+.zoomDockUp {
+  bottom: calc(env(safe-area-inset-bottom) + 70px);
+}
+
+.zoomBtn {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  color: var(--label-secondary);
+  transition:
+    background 160ms ease,
+    color 160ms ease,
+    scale 140ms var(--ease-spring);
+}
+
+.zoomBtn:hover:not(:disabled) {
+  background: var(--fill);
+  color: var(--label);
+}
+
+.zoomBtn:active:not(:disabled) {
+  scale: 0.92;
+}
+
+.zoomBtn:disabled {
+  opacity: 0.28;
+  cursor: default;
+}
+
+.zoomPct {
+  min-width: 54px;
+  height: 36px;
+  padding: 0 8px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--label);
+  transition:
+    background 160ms ease,
+    scale 140ms var(--ease-spring);
+}
+
+.zoomPct:hover {
+  background: var(--fill);
+}
+
+.zoomPct:active {
+  scale: 0.95;
+}
+
+.zoomBtn:focus-visible,
+.zoomPct:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+.embedded .zoomDock {
+  position: absolute;
+  left: 8px;
+  bottom: 10px;
+  animation: none;
+}
+
+.embedded .zoomDockUp {
+  bottom: 10px;
 }
 
 /* ── Floating AI bubble and rail ───────────────────────────────────────── */
@@ -852,10 +951,6 @@
 }
 
 @media (max-width: 759px) {
-  .withTabs {
-    --tabs-h: 42px;
-  }
-
   .header {
     height: 48px;
     padding: 0 4px 0 2px;
@@ -906,6 +1001,27 @@
     height: 46px;
   }
 
+  .zoomDock {
+    left: 10px;
+    bottom: calc(env(safe-area-inset-bottom) + 18px);
+    padding: 3px;
+  }
+
+  .zoomDockUp {
+    bottom: calc(env(safe-area-inset-bottom) + 66px);
+  }
+
+  .zoomBtn {
+    width: 38px;
+    height: 38px;
+  }
+
+  .zoomPct {
+    height: 38px;
+    min-width: 50px;
+    font-size: 11.5px;
+  }
+
   .recPill {
     bottom: calc(env(safe-area-inset-bottom) + 18px);
     padding: 5px 5px 5px 10px;
@@ -921,7 +1037,8 @@
   .pageWrap,
   .searchPanel,
   .recPill,
-  .recDot {
+  .recDot,
+  .zoomDock {
     animation: none;
   }
 }

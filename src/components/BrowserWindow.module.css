@@ -40,6 +40,8 @@
   bottom: 84px;
   z-index: 57;
   width: min(420px, calc(100vw - 16px));
+  display: flex;
+  flex-direction: column;
   border-radius: 14px;
   overflow: hidden;
   background: var(--bg-elevated);
@@ -172,6 +174,8 @@
 }
 
 .body {
+  flex: 1;
+  min-height: 0;
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -234,6 +238,11 @@
   background: transparent;
   color: var(--label);
   font-size: 13px;
+}
+
+/* The field already shows a blue focus ring; avoid an extra yellow outline. */
+.field input:focus-visible {
+  outline: none;
 }
 
 .goBtn {
@@ -309,7 +318,9 @@
 
 .frameWrap {
   position: relative;
+  flex: 1 1 auto;
   height: 218px;
+  min-height: 110px;
   border-radius: 10px;
   overflow: hidden;
   background: #fff;
@@ -408,12 +419,42 @@
   color: var(--gn-blue);
 }
 
+.nav,
+.error,
+.ytStrip,
+.footer {
+  flex: none;
+}
+
 .footer {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 6px;
   min-height: 24px;
+}
+
+.resizeBar {
+  flex: none;
+  height: 24px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-top: 0.5px solid var(--separator);
+  background: var(--bg-elevated);
+  color: var(--label-tertiary);
+  cursor: nwse-resize;
+  touch-action: none;
+  user-select: none;
+  transition:
+    color 140ms ease,
+    background-color 140ms ease;
+}
+
+.resizeBar:hover,
+.resizeBar:active {
+  color: var(--gn-blue);
+  background: var(--fill);
 }
 
 .footNote {
@@ -492,6 +533,10 @@
 
   .frameWrap {
     height: 200px;
+  }
+
+  .resizeBar {
+    height: 28px;
   }
 
   .home {

@@ -93,6 +93,13 @@ export const useUI = create<UIState>((set, get) => ({
         pen: Array.isArray(saved?.customColors?.pen) ? saved.customColors.pen : [],
         highlighter: Array.isArray(saved?.customColors?.highlighter) ? saved.customColors.highlighter : [],
       },
+      penStyle: saved?.penStyle === 'ballpoint' || saved?.penStyle === 'brush' ? saved.penStyle : 'fountain',
+      penPressure: typeof saved?.penPressure === 'number' ? saved.penPressure : DEFAULT_SETTINGS.penPressure,
+      penStabilization:
+        typeof saved?.penStabilization === 'number' ? saved.penStabilization : DEFAULT_SETTINGS.penStabilization,
+      penLineStyle:
+        saved?.penLineStyle === 'dashed' || saved?.penLineStyle === 'dotted' ? saved.penLineStyle : 'solid',
+      rulerUnit: saved?.rulerUnit === 'in' ? 'in' : 'cm',
     };
     if (!settings.sync.deviceId) {
       settings.sync.deviceId = crypto.randomUUID();

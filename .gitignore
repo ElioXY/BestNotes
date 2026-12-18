@@ -30,3 +30,5 @@ ios/App/App.xcodeproj/xcuserdata/
 ios/App/App.xcodeproj/project.xcworkspace/xcuserdata/
 *.ipa
 *.xcarchive
+.claude/
+.impeccable/

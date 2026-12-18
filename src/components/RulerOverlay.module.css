@@ -1,15 +1,15 @@
 .grip svg,
-.rotate svg {
+.menuBtn svg {
   transition:
-    rotate 220ms var(--ease-out),
-    scale 180ms var(--ease-out);
+    scale 180ms var(--ease-out),
+    rotate 220ms var(--ease-out);
 }
 
 .grip:hover svg {
-  scale: 1.1;
+  scale: 1.08;
 }
 
-.rotate:hover svg {
+.menuBtn:hover svg {
   rotate: 90deg;
 }
 
@@ -20,8 +20,6 @@
   pointer-events: none;
   user-select: none;
   -webkit-user-select: none;
-  overflow: hidden;
-  border-radius: 5px;
 }
 
 .ruler {
@@ -36,13 +34,13 @@
   width: 100%;
   height: 100%;
   pointer-events: none;
-  animation: ruler-in 260ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: ruler-in 240ms cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
 @keyframes ruler-in {
   from {
     opacity: 0;
-    transform: translateY(-8px) scale(0.96);
+    transform: translateY(-6px) scale(0.985);
   }
   to {
     opacity: 1;
@@ -50,21 +48,46 @@
   }
 }
 
+/* Clear acrylic ruler: light frosted body, crisp dark ticks, bright drawing edge. */
 .face {
   position: absolute;
   inset: 0;
   overflow: hidden;
-  border-radius: 5px;
+  border-radius: 7px;
   background:
-    linear-gradient(180deg, rgba(255, 247, 218, 0.84) 0%, rgba(252, 228, 156, 0.72) 42%, rgba(245, 202, 106, 0.64) 100%);
-  border: 1px solid rgba(134, 92, 22, 0.48);
+    linear-gradient(180deg, rgba(255, 255, 255, 0.78) 0%, rgba(244, 247, 252, 0.5) 38%, rgba(226, 233, 243, 0.42) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.92);
   box-shadow:
-    0 10px 24px rgba(72, 45, 8, 0.22),
-    0 1px 2px rgba(72, 45, 8, 0.2),
-    inset 0 1px 0 rgba(255, 255, 255, 0.72),
-    inset 0 -8px 14px rgba(173, 119, 28, 0.16);
-  backdrop-filter: blur(1px);
-  -webkit-backdrop-filter: blur(1px);
+    0 10px 26px rgba(18, 32, 55, 0.18),
+    0 1px 3px rgba(18, 32, 55, 0.2),
+    inset 0 1px 0 rgba(255, 255, 255, 0.95),
+    inset 0 -1px 0 rgba(20, 34, 58, 0.1),
+    inset 0 -10px 16px rgba(28, 46, 76, 0.05);
+  backdrop-filter: blur(2.5px) saturate(115%);
+  -webkit-backdrop-filter: blur(2.5px) saturate(115%);
+}
+
+/* Highlight along the top edge where strokes snap. */
+.face::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 2px;
+  background: linear-gradient(90deg, rgba(255, 255, 255, 0.95), rgba(180, 210, 245, 0.85), rgba(255, 255, 255, 0.95));
+  box-shadow: 0 1px 2px rgba(28, 46, 76, 0.18);
+}
+
+/* Subtle bottom bevel. */
+.face::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 6px;
+  background: linear-gradient(180deg, rgba(28, 46, 76, 0.02), rgba(28, 46, 76, 0.09));
 }
 
 .ticks {
@@ -75,55 +98,91 @@
   display: block;
 }
 
-.ticks line {
-  stroke: rgba(94, 61, 12, 0.72);
-  stroke-width: 3;
+.tickMajor,
+.tickHalf,
+.tickMinor {
+  stroke: rgba(24, 28, 36, 0.84);
+  stroke-linecap: butt;
 }
 
-.ticks text {
-  fill: rgba(94, 61, 12, 0.82);
+.tickMajor {
+  stroke-width: 2.8;
+}
+
+.tickHalf {
+  stroke-width: 2;
+  stroke: rgba(24, 28, 36, 0.72);
+}
+
+.tickMinor {
+  stroke-width: 1.4;
+  stroke: rgba(24, 28, 36, 0.58);
+}
+
+.tickLabel {
+  fill: rgba(24, 28, 36, 0.86);
   font-family: ui-rounded, 'SF Pro Rounded', -apple-system, 'Segoe UI', sans-serif;
-  font-size: 32px;
+  font-size: 26px;
   font-weight: 600;
 }
 
+.unitLabel {
+  fill: rgba(24, 28, 36, 0.62);
+  font-family: ui-rounded, 'SF Pro Rounded', -apple-system, 'Segoe UI', sans-serif;
+  font-size: 20px;
+  font-weight: 600;
+  letter-spacing: 0.5px;
+}
+
 .grip,
-.rotate {
+.menuBtn {
   pointer-events: auto;
   touch-action: none;
+  position: absolute;
   display: grid;
   place-items: center;
+  border-radius: 999px;
+  color: rgba(24, 28, 36, 0.68);
+  background: rgba(255, 255, 255, 0.44);
+  box-shadow:
+    inset 0 0 0 0.5px rgba(24, 34, 52, 0.14),
+    0 1px 2px rgba(24, 34, 52, 0.12);
   transition:
     background 150ms ease,
     color 150ms ease,
-    box-shadow 180ms ease,
     scale 130ms ease;
 }
 
 .grip::before,
-.rotate::before {
+.menuBtn::before {
   content: '';
   position: absolute;
-  inset: -8px;
-  border-radius: 12px;
+  inset: -10px;
+  border-radius: 999px;
 }
 
 .grip {
-  position: absolute;
   left: 6px;
   top: 50%;
   transform: translateY(-50%);
-  width: 28px;
-  height: 58%;
-  min-height: 22px;
-  border-radius: 7px;
-  background: rgba(110, 72, 12, 0.16);
-  color: #6b4a18;
+  width: 22px;
+  height: 46px;
   cursor: grab;
 }
 
-.grip:hover {
-  background: rgba(110, 72, 12, 0.26);
+.menuBtn {
+  right: 6px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 26px;
+  height: 26px;
+  cursor: pointer;
+}
+
+.grip:hover,
+.menuBtn:hover {
+  background: rgba(255, 255, 255, 0.78);
+  color: rgba(24, 28, 36, 0.92);
 }
 
 .grip:active {
@@ -131,43 +190,186 @@
   scale: 0.94;
 }
 
-.rotate {
-  position: absolute;
-  right: -14px;
-  top: 50%;
-  transform: translateY(-50%);
-  width: 32px;
-  height: 32px;
-  border-radius: 50%;
-  border: 2px solid rgba(255, 255, 255, 0.92);
-  background: var(--gn-blue, #2f5da8);
-  color: #fff;
-  cursor: grab;
-  box-shadow:
-    0 4px 10px rgba(15, 35, 70, 0.34),
-    0 1px 2px rgba(15, 35, 70, 0.25);
-}
-
-.rotate:hover {
-  background: var(--gn-blue-deep, #234a8a);
-  box-shadow:
-    0 6px 14px rgba(15, 35, 70, 0.4),
-    0 1px 2px rgba(15, 35, 70, 0.25);
-}
-
-.rotate:active {
-  cursor: grabbing;
+.menuBtn:active {
   scale: 0.92;
 }
 
 .grip:focus-visible,
-.rotate:focus-visible {
+.menuBtn:focus-visible,
+.popover button:focus-visible,
+.angleSlider:focus-visible {
   outline: 2px solid var(--gn-blue, #2f5da8);
   outline-offset: 2px;
 }
 
+/* ── Options popover (double-tap or menu button) ───────────────────────── */
+
+.popover {
+  position: fixed;
+  max-height: calc(100dvh - 32px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  pointer-events: auto;
+  padding: 12px 12px 10px;
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--bg-elevated) 95%, transparent);
+  border: 0.5px solid var(--separator);
+  box-shadow: var(--shadow-pop);
+  backdrop-filter: var(--blur);
+  -webkit-backdrop-filter: var(--blur);
+  color: var(--label);
+  font-size: 12px;
+  animation: popover-in 180ms var(--ease-out);
+  touch-action: manipulation;
+  z-index: 90;
+}
+
+@keyframes popover-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.popHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--label);
+}
+
+.popClose {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  color: var(--label-secondary);
+  background: var(--fill);
+}
+
+.popClose:hover,
+.popClose:active {
+  background: var(--fill-strong);
+  color: var(--label);
+}
+
+.popRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 22px;
+  margin-top: 8px;
+  font-weight: 600;
+  color: var(--label-secondary);
+}
+
+.popRow strong {
+  color: var(--label);
+  font-variant-numeric: tabular-nums;
+}
+
+.angleSlider {
+  width: 100%;
+  height: 26px;
+  margin: 2px 0 2px;
+  accent-color: var(--gn-blue);
+  cursor: pointer;
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.chip {
+  flex: 1 1 auto;
+  min-width: 48px;
+  height: 30px;
+  padding: 0 10px;
+  border-radius: 9px;
+  background: var(--fill);
+  color: var(--label-secondary);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.chip:hover,
+.chip:active {
+  background: var(--fill-strong);
+  color: var(--label);
+}
+
+.chipActive {
+  background: var(--gn-blue);
+  color: #fff;
+  box-shadow: 0 2px 6px color-mix(in srgb, var(--gn-blue) 36%, transparent);
+}
+
+.chipActive:hover,
+.chipActive:active {
+  background: var(--gn-blue-deep);
+  color: #fff;
+}
+
+.segmented {
+  display: inline-flex;
+  padding: 2px;
+  gap: 2px;
+  border-radius: 9px;
+  background: var(--fill);
+}
+
+.segmented button {
+  min-width: 38px;
+  height: 26px;
+  padding: 0 9px;
+  border-radius: 7px;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--label-secondary);
+}
+
+.segmented button:hover {
+  color: var(--label);
+}
+
+.segActive,
+.segActive:hover {
+  background: var(--bg-elevated);
+  color: var(--label);
+  box-shadow: 0 1px 3px rgba(20, 35, 66, 0.18);
+}
+
+.hideBtn {
+  width: 100%;
+  height: 34px;
+  margin-top: 12px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--danger) 10%, transparent);
+  color: var(--danger);
+  font-size: 12.5px;
+  font-weight: 700;
+}
+
+.hideBtn:hover,
+.hideBtn:active {
+  background: color-mix(in srgb, var(--danger) 18%, transparent);
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .shell {
+  .shell,
+  .popover {
     animation: none;
   }
 }

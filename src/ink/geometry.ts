@@ -1,4 +1,5 @@
 import type { InkStroke, Point } from '../types';
+import { lineDashPattern, penWidthFactor } from './pen';
 
 export interface Rect {
   x: number;
@@ -49,8 +50,7 @@ export function traceVariableWidth(ctx: CanvasRenderingContext2D, stroke: InkStr
     const len = Math.hypot(dx, dy) || 1;
     const nx = -dy / len;
     const ny = dx / len;
-    // Pressure 0.2..1 maps to 40%..100% of the pen width.
-    const w = (base * (0.4 + 0.6 * Math.min(1, Math.max(0.15, pressures[i])))) / 2;
+    const w = (base * penWidthFactor(stroke.penStyle, pressures[i], stroke.pressureSensitivity)) / 2;
     left.push({ x: (pts[i].x + nx * w) * scale, y: (pts[i].y + ny * w) * scale });
     right.push({ x: (pts[i].x - nx * w) * scale, y: (pts[i].y - ny * w) * scale });
   }
@@ -75,7 +75,15 @@ export function drawStroke(ctx: CanvasRenderingContext2D, stroke: InkStroke, sca
   ctx.lineJoin = 'round';
   if (isMarker) ctx.globalCompositeOperation = 'multiply';
 
-  if (stroke.tool === 'pen' && stroke.pressures && stroke.pressures.length === stroke.points.length) {
+  const dash = stroke.tool === 'pen' ? lineDashPattern(stroke.lineStyle, stroke.width) : null;
+  if (dash) {
+    ctx.setLineDash(dash);
+    ctx.lineCap = stroke.lineStyle === 'dotted' ? 'round' : 'butt';
+  }
+  const uniformPen =
+    stroke.tool === 'pen' &&
+    (stroke.penStyle === 'ballpoint' || stroke.pressureSensitivity === 0 || dash !== null);
+  if (!uniformPen && stroke.tool === 'pen' && stroke.pressures && stroke.pressures.length === stroke.points.length) {
     if (traceVariableWidth(ctx, stroke, scale)) {
       ctx.restore();
       return;
@@ -111,7 +119,8 @@ export function strokeBounds(stroke: InkStroke): Rect {
     if (p.x > maxX) maxX = p.x;
     if (p.y > maxY) maxY = p.y;
   }
-  const pad = stroke.width / 2 + 2;
+  const widthBoost = stroke.penStyle === 'brush' ? 1.25 : 1;
+  const pad = (stroke.width * widthBoost) / 2 + 2;
   return { x: minX - pad, y: minY - pad, w: maxX - minX + pad * 2, h: maxY - minY + pad * 2 };
 }
 

@@ -1,0 +1,44 @@
+name: BestNotes
+options:
+  bundleIdPrefix: app.bestnotes
+  deploymentTarget:
+    iOS: "16.0"
+  createIntermediateGroups: true
+
+settings:
+  base:
+    SWIFT_VERSION: "5.9"
+    MARKETING_VERSION: "2.0.0"
+    CURRENT_PROJECT_VERSION: "200"
+
+targets:
+  BestNotes:
+    type: application
+    platform: iOS
+    deploymentTarget: "16.0"
+    sources:
+      - path: BestNotes
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.bestnotes.ios
+        PRODUCT_NAME: BestNotes
+        TARGETED_DEVICE_FAMILY: "1,2"
+        SUPPORTS_MACCATALYST: NO
+        CODE_SIGN_STYLE: Automatic
+    info:
+      path: BestNotes/Info.plist
+      properties:
+        CFBundleDisplayName: BestNotes
+        CFBundleShortVersionString: "2.0.0"
+        CFBundleVersion: "200"
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        UISupportedInterfaceOrientations~ipad:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationPortraitUpsideDown
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        UIRequiresFullScreen: false

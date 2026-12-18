@@ -1,6 +1,10 @@
 export type ID = string;
 
 export type PenType = 'pen' | 'highlighter' | 'tape' | 'eraser';
+/** Pen tip styles, from uniform ballpoint to pressure-sensitive brush. */
+export type PenStyle = 'fountain' | 'ballpoint' | 'brush';
+export type StrokeLineStyle = 'solid' | 'dashed' | 'dotted';
+export type RulerUnit = 'cm' | 'in';
 export type Tool = PenType | 'select' | 'text' | 'lasso' | 'image' | 'laser';
 
 /** Tools that can live in the toolbar. */
@@ -38,6 +42,12 @@ export interface InkStroke {
   points: Point[];
   /** Per-point pressures captured during recording (optional). */
   pressures?: number[];
+  /** Pen tip style; strokes saved before this option draw as a fountain pen. */
+  penStyle?: PenStyle;
+  /** 0..1 pressure sensitivity; 0 draws a uniform width. */
+  pressureSensitivity?: number;
+  /** Stroke pattern; solid by default. */
+  lineStyle?: StrokeLineStyle;
 }
 
 export interface TextItem {
@@ -182,6 +192,13 @@ export interface Settings {
   theme: 'system' | 'light' | 'dark';
   penColor: string;
   penWidth: number;
+  penStyle: PenStyle;
+  /** 0..1: how much pressure changes the stroke width. */
+  penPressure: number;
+  /** 0..1: how much the engine smooths hand jitter. */
+  penStabilization: number;
+  penLineStyle: StrokeLineStyle;
+  rulerUnit: RulerUnit;
   highlighterColor: string;
   highlighterWidth: number;
   paper: PaperStyle;
@@ -232,6 +249,11 @@ export const DEFAULT_SETTINGS: Settings = {
   theme: 'system',
   penColor: '#241C14',
   penWidth: 2.4,
+  penStyle: 'fountain',
+  penPressure: 0.8,
+  penStabilization: 0.2,
+  penLineStyle: 'solid',
+  rulerUnit: 'cm',
   highlighterColor: '#FFE45C',
   highlighterWidth: 18,
   paper: 'ruled',

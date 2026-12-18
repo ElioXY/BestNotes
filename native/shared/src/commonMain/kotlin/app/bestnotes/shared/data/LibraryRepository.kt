@@ -1,0 +1,222 @@
+package app.bestnotes.shared.data
+
+import app.bestnotes.shared.currentTimeMillis
+import app.bestnotes.shared.model.Library
+import app.bestnotes.shared.model.Notebook
+import app.bestnotes.shared.model.PaperColor
+import app.bestnotes.shared.model.PaperStyle
+import app.bestnotes.shared.model.Page
+import app.bestnotes.shared.model.Templates
+import app.bestnotes.shared.model.Tombstones
+import app.bestnotes.shared.model.newId
+import app.bestnotes.shared.model.pageSize
+
+/**
+ * Shared library logic used by every platform: notebooks, pages, templates,
+ * JSON persistence and last-writer-wins merge for cloud sync.
+ */
+class LibraryRepository(
+    private val storage: SharedStorage,
+    private val clock: () -> Long = { currentTimeMillis() },
+) {
+    var library: Library = LibraryCodec.decode(storage.load())
+        private set
+
+    private fun persist(next: Library) {
+        library = next
+        storage.save(LibraryCodec.encode(next))
+    }
+
+    fun reload() {
+        library = LibraryCodec.decode(storage.load())
+    }
+
+    fun recentNotebooks(): List<Notebook> =
+        library.notebooks.values.sortedWith(
+            compareByDescending<Notebook> { it.lastOpenedAt }.thenByDescending { it.updatedAt },
+        )
+
+    fun pageOf(notebook: Notebook, pageId: String): Page? = library.pages[pageId]?.takeIf { pageId in notebook.pageIds }
+
+    fun createNotebook(templateId: String = "blank", titleOverride: String? = null): Notebook {
+        val template = Templates.get(templateId)
+        val now = clock()
+        val page = Page(
+            id = newId(),
+            paper = template.paper,
+            background = template.background,
+            orientation = template.orientation,
+            texts = Templates.firstPageTexts(template.id),
+            createdAt = now,
+            updatedAt = now,
+        )
+        val notebook = Notebook(
+            id = newId(),
+            title = titleOverride?.trim()?.takeIf { it.isNotEmpty() } ?: template.title,
+            cover = template.cover,
+            createdAt = now,
+            updatedAt = now,
+            lastOpenedAt = now,
+            pageIds = listOf(page.id),
+        )
+        persist(
+            library.copy(
+                notebooks = library.notebooks + (notebook.id to notebook),
+                pages = library.pages + (page.id to page),
+            ),
+        )
+        return notebook
+    }
+
+    fun renameNotebook(id: String, title: String) {
+        val nb = library.notebooks[id] ?: return
+        val clean = title.trim()
+        if (clean.isEmpty()) return
+        persist(library.copy(notebooks = library.notebooks + (id to nb.copy(title = clean, updatedAt = clock()))))
+    }
+
+    fun openNotebook(id: String) {
+        val nb = library.notebooks[id] ?: return
+        persist(library.copy(notebooks = library.notebooks + (id to nb.copy(lastOpenedAt = clock()))))
+    }
+
+    fun deleteNotebook(id: String) {
+        val nb = library.notebooks[id] ?: return
+        val now = clock()
+        val pageIds = nb.pageIds
+        val deleted = library.deleted
+        persist(
+            library.copy(
+                notebooks = library.notebooks - id,
+                pages = library.pages - pageIds.toSet(),
+                deleted = deleted.copy(
+                    notebooks = deleted.notebooks + (id to now),
+                    pages = deleted.pages + pageIds.associateWith { now },
+                ),
+            ),
+        )
+    }
+
+    fun addPage(notebookId: String): Page? {
+        val nb = library.notebooks[notebookId] ?: return null
+        val now = clock()
+        val last = nb.pageIds.lastOrNull()?.let { library.pages[it] }
+        val page = Page(
+            id = newId(),
+            paper = last?.paper ?: PaperStyle.RULED,
+            background = last?.background ?: PaperColor.WHITE,
+            orientation = last?.orientation ?: app.bestnotes.shared.model.Orientation.PORTRAIT,
+            createdAt = now,
+            updatedAt = now,
+        )
+        val nextNb = nb.copy(pageIds = nb.pageIds + page.id, updatedAt = now)
+        persist(
+            library.copy(
+                notebooks = library.notebooks + (notebookId to nextNb),
+                pages = library.pages + (page.id to page),
+            ),
+        )
+        return page
+    }
+
+    fun updatePage(page: Page) {
+        if (page.id !in library.pages) return
+        val now = clock()
+        val clean = page.copy(updatedAt = now)
+        val owner = library.notebooks.values.firstOrNull { page.id in it.pageIds }
+        val notebooks = if (owner != null) {
+            library.notebooks + (owner.id to owner.copy(updatedAt = now))
+        } else {
+            library.notebooks
+        }
+        persist(library.copy(pages = library.pages + (page.id to clean), notebooks = notebooks))
+    }
+
+    fun deletePage(notebookId: String, pageId: String) {
+        val nb = library.notebooks[notebookId] ?: return
+        if (pageId !in nb.pageIds) return
+        val now = clock()
+        val deleted = library.deleted
+        persist(
+            library.copy(
+                notebooks = library.notebooks + (notebookId to nb.copy(pageIds = nb.pageIds - pageId, updatedAt = now)),
+                pages = library.pages - pageId,
+                deleted = deleted.copy(pages = deleted.pages + (pageId to now)),
+            ),
+        )
+    }
+
+    /**
+     * Merge remote rows using last-writer-wins by `updatedAt` and remove rows
+     * deleted on another device. Returns the number of local rows replaced.
+     */
+    fun applyRemote(remote: Library): Int {
+        var pulled = 0
+        val deleted = mergeDeleted(library.deleted, remote.deleted)
+
+        fun <T> mergeRows(
+            local: Map<String, T>,
+            incoming: Map<String, T>,
+            tomb: Map<String, Long>,
+            updatedAt: (T) -> Long,
+        ): Pair<Map<String, T>, Int> {
+            var changes = 0
+            val out = local.toMutableMap()
+            // Apply remote deletions first.
+            for ((id, ts) in tomb) {
+                val current = out[id]
+                if (current != null && ts >= updatedAt(current)) {
+                    out.remove(id)
+                    changes++
+                }
+            }
+            for ((id, row) in incoming) {
+                val ts = updatedAt(row)
+                val death = tomb[id]
+                if (death != null && death >= ts) continue
+                val current = out[id]
+                if (current == null || ts > updatedAt(current)) {
+                    out[id] = row
+                    changes++
+                }
+            }
+            return out to changes
+        }
+
+        val (notebooks, n1) = mergeRows(library.notebooks, remote.notebooks, deleted.notebooks, Notebook::updatedAt)
+        val (pages, n2) = mergeRows(library.pages, remote.pages, deleted.pages, Page::updatedAt)
+        val (folders, n3) = mergeRows(library.folders, remote.folders, deleted.folders) { it.updatedAt }
+        val (pdfs, n4) = mergeRows(library.pdfs, remote.pdfs, deleted.pdfs) { it.updatedAt }
+        pulled = n1 + n2 + n3 + n4
+
+        persist(
+            library.copy(
+                notebooks = notebooks,
+                pages = pages,
+                folders = folders,
+                pdfs = pdfs,
+                deleted = deleted,
+            ),
+        )
+        return pulled
+    }
+
+    private fun mergeDeleted(a: Tombstones, b: Tombstones): Tombstones {
+        fun merge(x: Map<String, Long>, y: Map<String, Long>): Map<String, Long> {
+            val out = x.toMutableMap()
+            for ((id, ts) in y) {
+                val old = out[id]
+                out[id] = if (old == null || ts > old) ts else old
+            }
+            return out
+        }
+        return Tombstones(
+            notebooks = merge(a.notebooks, b.notebooks),
+            pages = merge(a.pages, b.pages),
+            folders = merge(a.folders, b.folders),
+            pdfs = merge(a.pdfs, b.pdfs),
+        )
+    }
+
+    fun pageSizeFor(page: Page): Pair<Double, Double> = pageSize(page.orientation)
+}
