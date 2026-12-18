@@ -398,7 +398,7 @@ struct PagesSheet: View {
                             .buttonStyle(.plain)
                             Button {
                                 if store.duplicatePage(notebookId: notebookId, pageId: item.id) != nil {
-                                    pageIndex = min(index + 1, max(0, pages.count - 1))
+                                    pageIndex = index + 1
                                 }
                             } label: {
                                 Image(systemName: "doc.on.doc")

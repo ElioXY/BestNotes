@@ -1,0 +1,173 @@
+name: Release
+
+# Builds the native Android APK and unsigned iOS IPA on GitHub runners and
+# attaches both files to the GitHub Release for the pushed tag (v*).
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  android:
+    name: Build Android APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: gradle
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v4
+        with:
+          packages: 'platform-tools'
+
+      - name: Install Android SDK packages
+        run: |
+          set -euo pipefail
+          sdkmanager "platform-tools" "platforms;android-36" "build-tools;36.0.0"
+
+      - name: Test shared module and build release APK
+        run: |
+          set -euo pipefail
+          chmod +x native/gradlew
+          cd native
+          ./gradlew :shared:testDebugUnitTest :androidApp:assembleRelease --no-daemon
+
+      - name: Copy APK
+        run: |
+          set -euo pipefail
+          APK="native/androidApp/build/outputs/apk/release/androidApp-release.apk"
+          test -f "$APK"
+          cp "$APK" BestNotes-android.apk
+          ls -lh BestNotes-android.apk
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-apk
+          path: BestNotes-android.apk
+          if-no-files-found: error
+          retention-days: 7
+
+  ios:
+    name: Build iOS IPA
+    runs-on: xcode-27
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install XcodeGen
+        run: |
+          set -euo pipefail
+          if ! command -v xcodegen >/dev/null 2>&1; then
+            brew install xcodegen
+          fi
+
+      - name: Generate Xcode project
+        run: |
+          set -euo pipefail
+          cd native/iosApp
+          xcodegen generate
+
+      - name: Build app (unsigned)
+        run: |
+          set -euo pipefail
+          xcodebuild \
+            -project native/iosApp/BestNotes.xcodeproj \
+            -scheme BestNotes \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath native/iosApp/build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            build
+
+      - name: Package unsigned IPA
+        run: |
+          set -euo pipefail
+          APP_PATH="native/iosApp/build/Build/Products/Release-iphoneos/BestNotes.app"
+          test -d "$APP_PATH"
+          mkdir -p Payload
+          cp -R "$APP_PATH" Payload/
+          /usr/bin/zip -qry BestNotes-unsigned.ipa Payload
+          ls -lh BestNotes-unsigned.ipa
+          /usr/bin/unzip -l BestNotes-unsigned.ipa | head -20
+
+      - name: Upload IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios-ipa
+          path: BestNotes-unsigned.ipa
+          if-no-files-found: error
+          retention-days: 7
+
+  release:
+    name: Publish GitHub Release
+    needs: [android, ios]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download APK
+        uses: actions/download-artifact@v4
+        with:
+          name: android-apk
+          path: dist
+
+      - name: Download IPA
+        uses: actions/download-artifact@v4
+        with:
+          name: ios-ipa
+          path: dist
+
+      - name: List release files
+        run: ls -lh dist
+
+      - name: Create or update GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          name: BestNotes 2.0.0 (nativo)
+          body: |
+            ## BestNotes 2.0.0 nativo
+
+            Apps nativas para Android e iOS, sin HTML/CSS ni WebView en la interfaz.
+
+            ### Archivos
+            - `BestNotes-android.apk`: app Android firmada (Android 8 o superior). Instálala directamente.
+            - `BestNotes-unsigned.ipa`: app iOS sin firmar (iOS 16 o superior). Fírmala con tu Apple ID usando Sideloadly, AltStore, TrollStore o Xcode.
+
+            ### Incluye
+            - Biblioteca, plantillas, cuadernos y páginas con papel configurable.
+            - Escritura nativa: PencilKit en iOS (Apple Pencil, presión, goma, lazo y regla) y Canvas + lápiz óptico en Android.
+            - PDF: importar como cuaderno, leer como fondo y exportar el cuaderno a PDF.
+            - Texto, imágenes, stickers, grabación de audio y reproducción.
+            - Búsqueda en el cuaderno, exportación a Markdown y copias de seguridad.
+            - Asistente de IA con clave propia (OpenAI, Anthropic, Gemini, OpenRouter o compatible).
+            - Sincronización con el servidor incluido en el repositorio (`server/`).
+            - Herramientas de estudio: Pomodoro, tareas, enlaces web y YouTube.
+
+            ### Notas
+            - La app web/Capacitor anterior sigue en `src/` como referencia.
+            - La lógica compartida KMP se usa en Android; iOS usa Swift con el mismo formato JSON.
+            - El IPA no está firmado: requiere firma con Apple ID o certificado de desarrollador.
+
+            ### Limitaciones conocidas
+            - La tinta de PencilKit (iOS) y la de Canvas (Android) no se comparte entre plataformas al sincronizar; sí se comparten PDF, textos, imágenes, papel y estructura de cuadernos.
+            - El navegador y YouTube se abren en las apps del sistema, no en una ventana flotante.
+            - Vista dividida, carpetas y formas automáticas aún no están en la interfaz nativa.
+          files: |
+            dist/BestNotes-android.apk
+            dist/BestNotes-unsigned.ipa
+          fail_on_unmatched_files: true

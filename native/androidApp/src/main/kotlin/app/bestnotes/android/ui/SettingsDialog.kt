@@ -322,12 +322,12 @@ fun SettingsDialog(
                                                 runCatching {
                                                     if (registerMode) syncClient.register(serverDraft, emailDraft, passwordDraft)
                                                     else syncClient.login(serverDraft, emailDraft, passwordDraft)
-                                                    passwordDraft = ""
                                                     syncClient.syncNow()
                                                 }
                                             }
                                             busy = false
                                             res.onSuccess { out ->
+                                                passwordDraft = ""
                                                 message = "Sincronizado · ${out.pulled} descargados, ${out.pushed} enviados"
                                                 onDataChanged()
                                             }.onFailure { message = it.message ?: "No se pudo autenticar" }

@@ -1,29 +1,56 @@
 # BestNotes nativo (Android + iOS)
 
-Migración de BestNotes a apps nativas reales, sin HTML, CSS ni WebView.
+Apps nativas reales, sin HTML, CSS ni WebView en la interfaz. La app web/Capacitor anterior sigue en `src/`, `android/` e `ios/` como referencia.
 
 ## Estructura
 
-- `shared/`: módulo Kotlin Multiplatform con el modelo de datos, códecs JSON compatibles con la app anterior, plantillas, repositorio de biblioteca, fusión de sincronización (última escritura gana), modelos del protocolo del servidor Rust, matemática de tinta (presión, estabilización), lazo y regla.
-- `androidApp/`: app Android nativa con Jetpack Compose. Entrada de lápiz óptico con `MotionEvent` (presión, inclinación del lápiz, botón borrador), rechazo de palma, plumas Pluma/Bolígrafo/Pincel, subrayador, borrador, lazo y selección, texto, regla con ajuste, zoom, deshacer/rehacer, plantillas y guardado nativo en archivo.
-- `iosApp/`: app iOS nativa con SwiftUI y PencilKit (`PKCanvasView`). Biblioteca, plantillas, páginas, papel nativo, tinta vectorial de PencilKit con presión/inclinación, herramientas nativas de PencilKit (pluma, rotulador, lápiz, goma, lazo, regla, colores y grosores), zoom nativo y guardado local.
+- `shared/`: módulo Kotlin Multiplatform con modelo de datos, códecs JSON compatibles, plantillas, biblioteca, fusión de sincronización por última escritura, tareas de estudio, matemática de tinta, lazo y regla. Lo usa la app Android.
+- `androidApp/`: app Android nativa con Jetpack Compose y Canvas nativo.
+- `iosApp/`: app iOS nativa con SwiftUI y PencilKit; usa el mismo esquema JSON y la misma lógica de sincronización en Swift.
 
-Los binarios usan el mismo esquema JSON (`bestnotes-library.json`) para facilitar la sincronización y la migración de datos.
+## Funciones implementadas
+
+### Biblioteca
+- Plantillas de estudio, cuadernos, favoritos, búsqueda por título, renombrar, duplicar y eliminar.
+- Importar PDF como cuaderno con una página por hoja.
+- Ajustes: tema, IA, sincronización, papel, copias de seguridad y dispositivo.
+
+### Cuaderno
+- **Android:** pluma, bolígrafo y pincel con presión, subrayador, borrador de trazos, lazo con selección y movimiento, texto, cinta, puntero láser, regla con ajuste, zoom 75–300 %, deshacer/rehacer.
+- **iOS:** motor PencilKit nativo (Apple Pencil, presión, inclinación, goma, lazo, regla, barra de herramientas del sistema) y zoom nativo.
+- Papel liso, rayas, estrecho, cuadrícula, puntos, milimétrico, música y Cornell; colores blanco, marfil, amarillo, verde y oscuro; vertical y horizontal.
+- Insertar imágenes desde galería y cámara, stickers, grabación de audio y reproducción.
+- Búsqueda dentro del cuaderno, gestión de páginas (añadir, duplicar, eliminar) y cambio de papel.
+- Exportar a PDF real (con fondo PDF, trazos, textos e imágenes), exportar Markdown y copiar referencia.
+
+### PDF
+- Importar, renderizar como fondo de página (PdfRenderer en Android, PDFKit en iOS) y exportar el cuaderno a PDF.
+
+### IA (clave propia)
+- Proveedores: OpenAI, Anthropic, Gemini, OpenRouter y compatible con OpenAI (Ollama, LM Studio…).
+- Resumir, corregir, traducir, preguntar e insertar la respuesta como texto en la página.
+
+### Sincronización
+- Cliente nativo del protocolo del servidor Rust incluido en `server/`: registro, inicio de sesión, pull, push y blobs PDF.
+- Clave derivada con PBKDF2-SHA256 (120 000 iteraciones), fusión por última escritura y lápidas de borrado.
+- Sincronización automática configurable y copias de seguridad `.bestnotes`.
+
+### Herramientas de estudio
+- Pomodoro 25/5 min y tareas guardadas en el dispositivo.
+- Abrir páginas web y YouTube en el navegador o la app del sistema.
 
 ## Compilar
 
-Android (requiere JDK 21 y SDK Android 36):
+Android (JDK 21 y SDK Android 36):
 
 ```bash
 cd native
 ./gradlew :shared:testDebugUnitTest
 ./gradlew :androidApp:assembleDebug
-# APK: androidApp/build/outputs/apk/debug/androidApp-debug.apk
 ./gradlew :androidApp:assembleRelease
-# APK firmado: androidApp/build/outputs/apk/release/androidApp-release.apk
 ```
 
-iOS (requiere macOS con Xcode y XcodeGen):
+iOS (macOS con Xcode y XcodeGen):
 
 ```bash
 cd native/iosApp
@@ -31,23 +58,15 @@ xcodegen generate
 open BestNotes.xcodeproj
 ```
 
-Los workflows `Android Build` e `iOS Build` ya compilan estas apps nativas.
+CI en GitHub Actions:
+- `Android Build`: APK release firmado en cada push a `main`.
+- `iOS Build`: IPA sin firmar en cada push a `main`.
+- `Release`: al subir una etiqueta `v*`, compila Android e iOS y adjunta ambos archivos al GitHub Release.
 
-## Estado de paridad
+## Limitaciones conocidas
 
-Ya portado a nativo:
-
-- Biblioteca, plantillas, cuadernos, páginas, renombrar y eliminar.
-- Escritura a mano vectorial con presión y estilos de punta.
-- Subrayador, borrador de trazos, lazo con selección y movimiento, texto, regla con ajuste y zoom.
-- Papel (raya, cuadrícula, puntos, música, Cornell), textos de plantilla y guardado local.
-
-Pendiente para paridad completa:
-
-- PDF como fondo de página (importar, renderizar con `PdfRenderer`/PDFKit y anotar).
-- Sincronización en la nube (transporte HTTP y blobs PDF; el protocolo y la fusión ya están en `shared/`).
-- IA con clave propia, búsqueda dentro de apuntes, exportar/compartir.
-- Grabación de voz, escaneo con cámara, imágenes, stickers y cinta.
-- Vista dividida, tareas, Pomodoro, YouTube flotante y navegador flotante.
-- Conectar el framework `Shared` de KMP al target iOS (hoy iOS usa un almacén Swift con el mismo JSON).
-- Pruebas en dispositivos reales con Apple Pencil y lápiz Android; la compilación iOS no se pudo verificar en este entorno Linux.
+- **KMP en iOS:** el framework `Shared` compila para Android; la app iOS todavía usa su propio almacén Swift con el mismo JSON en lugar de enlazar `Shared`.
+- **Tinta entre plataformas:** los trazos de PencilKit se guardan en `pencilData` (iOS) y los de Android en `strokes`; al sincronizar entre Android e iOS se comparten páginas, textos, PDF e imágenes, pero no los trazos de la otra plataforma.
+- **Navegador/YouTube:** se abren en apps del sistema, no en una ventana flotante dentro de BestNotes.
+- **Vista dividida, carpetas y formas automáticas:** no están disponibles en la interfaz nativa todavía (la opción de formas es experimental).
+- **Dispositivos reales:** la compilación Android e iOS está verificada en CI; falta probar en dispositivos con Apple Pencil y lápiz Android.
