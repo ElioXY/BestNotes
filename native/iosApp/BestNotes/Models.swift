@@ -97,12 +97,35 @@ struct AudioRecordingData: Codable, Identifiable, Hashable {
     var createdAt: Int64
 }
 
+struct StrokePointData: Codable, Hashable {
+    var x: Double
+    var y: Double
+    var p: Double? = nil
+}
+
+/// Shared vector stroke format (same JSON as the Kotlin `InkStroke` model).
+struct StrokeData: Codable, Identifiable, Hashable {
+    var id: String
+    var tool: String = "pen"
+    var color: String
+    var width: Double
+    var opacity: Double = 1.0
+    var points: [StrokePointData] = []
+    var pressures: [Double]? = nil
+    var penStyle: String? = nil
+    var pressureSensitivity: Double? = nil
+    var lineStyle: String? = nil
+    /// "ios" marks strokes generated from PencilKit so PaperView does not draw them twice.
+    var source: String? = nil
+}
+
 struct PageData: Codable, Identifiable, Hashable {
     var id: String
     var kind: String = "note"
     var paper: String = "ruled"
     var background: String = "white"
     var orientation: String = "portrait"
+    var strokes: [StrokeData] = []
     var texts: [TextItemData] = []
     var images: [ImageItemData] = []
     var stickers: [StickerItemData] = []
@@ -119,12 +142,13 @@ struct PageData: Codable, Identifiable, Hashable {
     var pencilWidth: Double? = nil
     var pencilHeight: Double? = nil
 
-    init(id: String, kind: String = "note", paper: String = "ruled", background: String = "white", orientation: String = "portrait", texts: [TextItemData] = [], images: [ImageItemData] = [], stickers: [StickerItemData] = [], recordings: [AudioRecordingData]? = nil, typed: String? = nil, pdfId: String? = nil, pdfPage: Int? = nil, rotation: Int? = nil, createdAt: Int64 = 0, updatedAt: Int64 = 0, pencilData: String? = nil, pencilWidth: Double? = nil, pencilHeight: Double? = nil) {
+    init(id: String, kind: String = "note", paper: String = "ruled", background: String = "white", orientation: String = "portrait", strokes: [StrokeData] = [], texts: [TextItemData] = [], images: [ImageItemData] = [], stickers: [StickerItemData] = [], recordings: [AudioRecordingData]? = nil, typed: String? = nil, pdfId: String? = nil, pdfPage: Int? = nil, rotation: Int? = nil, createdAt: Int64 = 0, updatedAt: Int64 = 0, pencilData: String? = nil, pencilWidth: Double? = nil, pencilHeight: Double? = nil) {
         self.id = id
         self.kind = kind
         self.paper = paper
         self.background = background
         self.orientation = orientation
+        self.strokes = strokes
         self.texts = texts
         self.images = images
         self.stickers = stickers
@@ -141,7 +165,7 @@ struct PageData: Codable, Identifiable, Hashable {
     }
 
     enum CodingKeys: String, CodingKey {
-        case id, kind, paper, background, orientation, texts, images, stickers, recordings, typed, pdfId, pdfPage, rotation, createdAt, updatedAt, pencilData, pencilWidth, pencilHeight
+        case id, kind, paper, background, orientation, strokes, texts, images, stickers, recordings, typed, pdfId, pdfPage, rotation, createdAt, updatedAt, pencilData, pencilWidth, pencilHeight
     }
 
     init(from decoder: Decoder) throws {
@@ -151,6 +175,7 @@ struct PageData: Codable, Identifiable, Hashable {
         paper = try c.decodeIfPresent(String.self, forKey: .paper) ?? "ruled"
         background = try c.decodeIfPresent(String.self, forKey: .background) ?? "white"
         orientation = try c.decodeIfPresent(String.self, forKey: .orientation) ?? "portrait"
+        strokes = try c.decodeIfPresent([StrokeData].self, forKey: .strokes) ?? []
         texts = try c.decodeIfPresent([TextItemData].self, forKey: .texts) ?? []
         images = try c.decodeIfPresent([ImageItemData].self, forKey: .images) ?? []
         stickers = try c.decodeIfPresent([StickerItemData].self, forKey: .stickers) ?? []

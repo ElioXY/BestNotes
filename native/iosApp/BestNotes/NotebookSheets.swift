@@ -451,6 +451,10 @@ struct StudyTaskItem: Codable, Identifiable {
 
 struct StudyToolsSheet: View {
     @Environment(\.dismiss) private var dismiss
+    var otherNotebooks: [NotebookData] = []
+    var onOpenSplit: (String) -> Void = { _ in }
+    var onCreateAndSplit: () -> Void = {}
+    var onOpen: (URL, String) -> Void = { _, _ in }
 
     @State private var tasks: [StudyTaskItem] = []
     @State private var newTask = ""
@@ -466,6 +470,33 @@ struct StudyToolsSheet: View {
     var body: some View {
         NavigationStack {
             Form {
+                Section("Dos notas a la vez") {
+                    if otherNotebooks.isEmpty {
+                        Text("Crea un cuaderno nuevo para estudiar dos notas en paralelo.")
+                            .font(.footnote)
+                            .foregroundColor(.secondary)
+                    } else {
+                        ForEach(otherNotebooks) { nb in
+                            Button {
+                                onOpenSplit(nb.id)
+                                dismiss()
+                            } label: {
+                                HStack {
+                                    Text(nb.title).lineLimit(1)
+                                    Spacer()
+                                    Image(systemName: "rectangle.split.2x1")
+                                }
+                            }
+                        }
+                    }
+                    Button {
+                        onCreateAndSplit()
+                        dismiss()
+                    } label: {
+                        Label("Cuaderno nuevo y dividir", systemImage: "plus.rectangle.on.rectangle")
+                    }
+                }
+
                 Section("Pomodoro") {
                     HStack {
                         Text(String(format: "%02d:%02d", secondsLeft / 60, secondsLeft % 60))
@@ -541,12 +572,12 @@ struct StudyToolsSheet: View {
                         .autocorrectionDisabled()
                         .keyboardType(.URL)
                     HStack(spacing: 10) {
-                        Button("Abrir web") { openWeb() }
+                        Button("Ventana web") { openWeb() }
                             .buttonStyle(.bordered)
-                        Button("Abrir YouTube") { openYouTube() }
+                        Button("Ventana YouTube") { openYouTube() }
                             .buttonStyle(.bordered)
                     }
-                    Text("Los enlaces se abren en Safari o en la app de YouTube del dispositivo.")
+                    Text("Se abren en una ventana flotante dentro de BestNotes. Puedes moverla y cambiar su tamaño.")
                         .font(.footnote)
                         .foregroundColor(.secondary)
                     if let note {
@@ -621,8 +652,8 @@ struct StudyToolsSheet: View {
             note = "Escribe una dirección web válida, por ejemplo example.com"
             return
         }
-        UIApplication.shared.open(url)
-        note = "Abriendo en el navegador…"
+        onOpen(url, url.host ?? "Navegador")
+        dismiss()
     }
 
     private func openYouTube() {
@@ -637,11 +668,11 @@ struct StudyToolsSheet: View {
         if videoId == nil, raw.range(of: "^[A-Za-z0-9_-]{11}$", options: .regularExpression) != nil {
             videoId = raw
         }
-        guard let videoId, let url = URL(string: "https://www.youtube.com/watch?v=\(videoId)") else {
+        guard let videoId, let url = URL(string: "https://www.youtube.com/embed/\(videoId)?playsinline=1&rel=0") else {
             note = "Pega un enlace de YouTube o un ID de 11 caracteres"
             return
         }
-        UIApplication.shared.open(url)
-        note = "Abriendo YouTube…"
+        onOpen(url, "YouTube")
+        dismiss()
     }
 }

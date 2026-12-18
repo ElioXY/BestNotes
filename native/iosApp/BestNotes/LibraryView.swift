@@ -26,14 +26,35 @@ struct LibraryView: View {
     @State private var showSettings = false
     @State private var showPdfImporter = false
     @State private var message: String? = nil
+    @State private var folderFilter = "all"
+    @State private var showNewFolder = false
+    @State private var folderDraft = ""
 
     private let columns = [GridItem(.flexible(), spacing: 14), GridItem(.flexible(), spacing: 14)]
 
+    private var folders: [FolderData] {
+        store.library.folders.values.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+    }
+
+    private var effectiveFolderFilter: String {
+        if folderFilter == "all" || folderFilter == "none" || store.library.folders[folderFilter] != nil {
+            return folderFilter
+        }
+        return "all"
+    }
+
     private var notebooks: [NotebookData] {
-        let all = store.sortedNotebooks()
         let q = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        if q.isEmpty { return all }
-        return all.filter { $0.title.localizedCaseInsensitiveContains(q) }
+        let filter = effectiveFolderFilter
+        return store.sortedNotebooks().filter { nb in
+            let inFolder: Bool
+            switch filter {
+            case "all": inFolder = true
+            case "none": inFolder = nb.folderId == nil
+            default: inFolder = nb.folderId == filter
+            }
+            return inFolder && (q.isEmpty || nb.title.localizedCaseInsensitiveContains(q))
+        }
     }
 
     var body: some View {
@@ -64,6 +85,8 @@ struct LibraryView: View {
                         .clipShape(RoundedRectangle(cornerRadius: 14))
                         .padding(.horizontal, 14)
                         .padding(.top, 12)
+
+                        folderBar
 
                         Text("Empieza con una plantilla")
                             .font(.system(size: 16, weight: .bold))
@@ -145,6 +168,22 @@ struct LibraryView: View {
                                         } label: {
                                             Label("Duplicar", systemImage: "doc.on.doc")
                                         }
+                                        Menu {
+                                            Button {
+                                                store.moveNotebook(nb.id, to: nil)
+                                            } label: {
+                                                Label(nb.folderId == nil ? "✓ Sin carpeta" : "Sin carpeta", systemImage: "folder")
+                                            }
+                                            ForEach(folders) { folder in
+                                                Button {
+                                                    store.moveNotebook(nb.id, to: folder.id)
+                                                } label: {
+                                                    Label(nb.folderId == folder.id ? "✓ \(folder.name)" : folder.name, systemImage: "folder")
+                                                }
+                                            }
+                                        } label: {
+                                            Label("Mover a carpeta", systemImage: "folder.badge.plus")
+                                        }
                                         Button(role: .destructive) {
                                             store.deleteNotebook(nb.id)
                                         } label: {
@@ -188,6 +227,77 @@ struct LibraryView: View {
         } message: {
             Text(message ?? "")
         }
+    }
+
+    private var folderBar: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                folderChip("Todos", id: "all")
+                folderChip("Sin carpeta", id: "none")
+                ForEach(folders) { folder in
+                    folderChip(folder.name, id: folder.id)
+                }
+                Button {
+                    folderDraft = ""
+                    showNewFolder = true
+                } label: {
+                    Label("Carpeta", systemImage: "folder.badge.plus")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundColor(Color(hex: "#6F6253"))
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 7)
+                        .background(Color(hex: "#FFFDF9"))
+                        .clipShape(RoundedRectangle(cornerRadius: 12))
+                }
+                if store.library.folders[effectiveFolderFilter] != nil {
+                    Button(role: .destructive) {
+                        store.deleteFolder(effectiveFolderFilter)
+                        folderFilter = "all"
+                    } label: {
+                        Image(systemName: "trash")
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundColor(.red)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 7)
+                            .background(Color(hex: "#FFFDF9"))
+                            .clipShape(RoundedRectangle(cornerRadius: 12))
+                    }
+                    .accessibilityLabel("Eliminar carpeta")
+                }
+            }
+            .padding(.horizontal, 14)
+        }
+        .alert("Nueva carpeta", isPresented: $showNewFolder) {
+            TextField("Nombre", text: $folderDraft)
+            Button("Cancelar", role: .cancel) { folderDraft = "" }
+            Button("Crear") {
+                if let folder = store.createFolder(folderDraft) {
+                    folderFilter = folder.id
+                }
+                folderDraft = ""
+            }
+        }
+    }
+
+    private func folderChip(_ title: String, id: String) -> some View {
+        let selected = effectiveFolderFilter == id
+        return Button {
+            folderFilter = id
+        } label: {
+            HStack(spacing: 5) {
+                Image(systemName: id == "all" ? "folder" : (id == "none" ? "tray" : "folder.fill"))
+                    .font(.system(size: 11, weight: .semibold))
+                Text(title)
+                    .font(.system(size: 12, weight: .semibold))
+                    .lineLimit(1)
+            }
+            .foregroundColor(selected ? .white : Color(hex: "#6F6253"))
+            .padding(.horizontal, 10)
+            .padding(.vertical, 7)
+            .background(selected ? Color(hex: "#2F6FED") : Color(hex: "#FFFDF9"))
+            .clipShape(RoundedRectangle(cornerRadius: 12))
+        }
+        .buttonStyle(.plain)
     }
 
     private var header: some View {
@@ -254,9 +364,10 @@ struct LibraryView: View {
                 .font(.system(size: 13, weight: .semibold))
                 .foregroundColor(Color(hex: "#241C14"))
                 .lineLimit(1)
-            Text("\(nb.pageIds.count) \(nb.pageIds.count == 1 ? "página" : "páginas")")
+            Text("\(nb.pageIds.count) \(nb.pageIds.count == 1 ? "página" : "páginas")" + (nb.folderId.flatMap { store.library.folders[$0]?.name }.map { " · \($0)" } ?? ""))
                 .font(.system(size: 11))
                 .foregroundColor(Color(hex: "#6F6253"))
+                .lineLimit(1)
         }
     }
 

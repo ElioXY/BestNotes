@@ -129,6 +129,9 @@ fun NotebookScreen(
     onSettingsChange: (Settings) -> Unit,
     onBack: () -> Unit,
     onLibraryChanged: () -> Unit,
+    modifier: Modifier = Modifier,
+    compact: Boolean = false,
+    onOpenSplit: (String) -> Unit = {},
 ) {
     val context = LocalContext.current
     var notebook by remember(notebookId) { mutableStateOf(repository.library.notebooks[notebookId]) }
@@ -160,6 +163,7 @@ fun NotebookScreen(
     var recording by remember { mutableStateOf(false) }
     var recElapsed by remember { mutableIntStateOf(0) }
     var playingId by remember { mutableStateOf<String?>(null) }
+    var floating by remember { mutableStateOf<FloatingTarget?>(null) }
     val recorder = remember { Recorder(context) }
 
     val page = pages.getOrNull(pageIndex)
@@ -351,26 +355,31 @@ fun NotebookScreen(
         if (granted) toggleRecording() else notice = "Activa el permiso de micrófono para grabar audio."
     }
 
-    Column(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+    Box(modifier = modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+    Column(modifier = Modifier.fillMaxSize()) {
         // ── Header ──────────────────────────────────────────────────────────
         Surface(color = GnBlueDeep, contentColor = Color.White) {
             Row(
-                modifier = Modifier.fillMaxWidth().height(52.dp).padding(horizontal = 2.dp),
+                modifier = Modifier.fillMaxWidth().height(if (compact) 46.dp else 52.dp).padding(horizontal = 2.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 IconButton(onClick = onBack) { Icon(Icons.Rounded.ArrowBack, contentDescription = "Volver") }
                 Column(modifier = Modifier.weight(1f).clickable { showRename = true }) {
-                    Text(nb.title, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(nb.title, fontSize = if (compact) 13.5.sp else 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(
                         "${pages.size} ${if (pages.size == 1) "página" else "páginas"} · ${pageIndex + 1}",
                         fontSize = 10.5.sp,
                         color = Color.White.copy(alpha = 0.75f),
                     )
                 }
-                IconButton(onClick = { showSearch = true }) { Icon(Icons.Rounded.Search, contentDescription = "Buscar en el cuaderno") }
+                if (!compact) {
+                    IconButton(onClick = { showSearch = true }) { Icon(Icons.Rounded.Search, contentDescription = "Buscar en el cuaderno") }
+                }
                 IconButton(onClick = { showPages = true }) { Icon(Icons.Rounded.Description, contentDescription = "Páginas y papel") }
-                IconButton(onClick = { showShare = true }) { Icon(Icons.Rounded.Share, contentDescription = "Compartir y exportar") }
-                IconButton(onClick = { showRename = true }) { Icon(Icons.Rounded.Edit, contentDescription = "Renombrar cuaderno") }
+                if (!compact) {
+                    IconButton(onClick = { showShare = true }) { Icon(Icons.Rounded.Share, contentDescription = "Compartir y exportar") }
+                    IconButton(onClick = { showRename = true }) { Icon(Icons.Rounded.Edit, contentDescription = "Renombrar cuaderno") }
+                }
             }
         }
 
@@ -542,6 +551,7 @@ fun NotebookScreen(
                             ruler = ruler?.let { clampRuler(it, pw, ph) },
                             selectionIds = selectionIds,
                             palmRejection = settings.palmRejection,
+                            shapeRecognition = settings.shapeRecognition,
                             backgroundImage = pdfBitmap,
                             modifier = Modifier.fillMaxSize(),
                             onStrokesCommit = { next -> commitStrokes(next) },
@@ -602,6 +612,10 @@ fun NotebookScreen(
                     }
                 }
             }
+        }
+    }
+        floating?.let { target ->
+            FloatingWebWindow(target = target, onClose = { floating = null })
         }
     }
 
@@ -666,7 +680,29 @@ fun NotebookScreen(
     }
 
     if (showStudy) {
-        StudyToolsDialog(taskRepository = taskRepository, onDismiss = { showStudy = false })
+        val others = repository.library.notebooks.values
+            .filter { it.id != notebookId }
+            .sortedByDescending { it.lastOpenedAt }
+            .map { it.id to it.title }
+        StudyToolsDialog(
+            taskRepository = taskRepository,
+            otherNotebooks = others,
+            onOpenSplit = { otherId ->
+                showStudy = false
+                onOpenSplit(otherId)
+            },
+            onCreateAndSplit = {
+                val created = repository.createNotebook("blank")
+                onLibraryChanged()
+                showStudy = false
+                onOpenSplit(created.id)
+            },
+            onOpenUrl = { url, title ->
+                showStudy = false
+                floating = FloatingTarget(url, title)
+            },
+            onDismiss = { showStudy = false },
+        )
     }
 
     if (showRename) {

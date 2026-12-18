@@ -477,8 +477,14 @@ private fun SmallChip(label: String, selected: Boolean, onClick: () -> Unit) {
 }
 
 @Composable
-fun StudyToolsDialog(taskRepository: TaskRepository, onDismiss: () -> Unit) {
-    val context = LocalContext.current
+fun StudyToolsDialog(
+    taskRepository: TaskRepository,
+    otherNotebooks: List<Pair<String, String>> = emptyList(),
+    onOpenSplit: (String) -> Unit = {},
+    onCreateAndSplit: () -> Unit = {},
+    onOpenUrl: (String, String) -> Unit = { _, _ -> },
+    onDismiss: () -> Unit,
+) {
     var tasks by remember { mutableStateOf(taskRepository.tasks) }
     var newTask by remember { mutableStateOf("") }
     var secondsLeft by remember { mutableIntStateOf(25 * 60) }
@@ -506,8 +512,9 @@ fun StudyToolsDialog(taskRepository: TaskRepository, onDismiss: () -> Unit) {
         if (url == null) {
             note = "Escribe una dirección web válida, por ejemplo example.com"
         } else {
-            ShareUtils.openUrl(context, url)
-            note = "Abriendo en el navegador…"
+            val host = Regex("^https?://([^/:?#]+)", RegexOption.IGNORE_CASE).find(url)?.groupValues?.getOrNull(1) ?: "Navegador"
+            onOpenUrl(url, host)
+            note = null
         }
     }
 
@@ -518,8 +525,8 @@ fun StudyToolsDialog(taskRepository: TaskRepository, onDismiss: () -> Unit) {
         if (id == null) {
             note = "Pega un enlace de YouTube o un ID de 11 caracteres"
         } else {
-            ShareUtils.openUrl(context, "https://www.youtube.com/watch?v=$id")
-            note = "Abriendo YouTube…"
+            onOpenUrl("https://www.youtube.com/embed/$id?playsinline=1&rel=0", "YouTube")
+            note = null
         }
     }
 
@@ -535,6 +542,19 @@ fun StudyToolsDialog(taskRepository: TaskRepository, onDismiss: () -> Unit) {
                     IconButton(onClick = onDismiss) { Icon(Icons.Rounded.Close, contentDescription = "Cerrar") }
                 }
                 Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    Text("DOS NOTAS A LA VEZ", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp, bottom = 4.dp))
+                    if (otherNotebooks.isEmpty()) {
+                        Text("Crea un cuaderno nuevo para estudiar dos notas en paralelo.", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    } else {
+                        otherNotebooks.take(6).forEach { (id, title) ->
+                            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                Text(title, modifier = Modifier.weight(1f), fontSize = 13.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                TextButton(onClick = { onOpenSplit(id) }) { Text("Abrir al lado") }
+                            }
+                        }
+                    }
+                    TextButton(onClick = { onCreateAndSplit() }) { Text("+ Cuaderno nuevo y dividir") }
+
                     Text("POMODORO", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp, bottom = 4.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
@@ -607,11 +627,11 @@ fun StudyToolsDialog(taskRepository: TaskRepository, onDismiss: () -> Unit) {
                         singleLine = true,
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 6.dp)) {
-                        TextButton(onClick = { openWeb() }) { Text("Abrir web") }
-                        TextButton(onClick = { openYouTube() }) { Text("Abrir YouTube") }
+                        TextButton(onClick = { openWeb() }) { Text("Ventana web") }
+                        TextButton(onClick = { openYouTube() }) { Text("Ventana YouTube") }
                     }
                     Text(
-                        "Los enlaces se abren en el navegador o en la app de YouTube del dispositivo.",
+                        "Se abren en una ventana flotante dentro de BestNotes. Puedes moverla y cambiar su tamaño.",
                         fontSize = 11.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )

@@ -1,12 +1,14 @@
 import SwiftUI
 import PencilKit
 import UIKit
+import Shared
 
 /// PencilKit canvas wrapper. Apple's native ink engine gives low-latency handwriting,
 /// pressure, tilt, eraser, lasso and ruler tools. The drawing is saved as vector data.
 struct PencilCanvasView: UIViewRepresentable {
     let pageId: String
     let pencilData: String?
+    let shapeRecognition: Bool
     let onChange: (String, CGSize) -> Void
 
     func makeCoordinator() -> Coordinator {
@@ -47,6 +49,8 @@ struct PencilCanvasView: UIViewRepresentable {
         var parent: PencilCanvasView
         var isUpdating = false
         private var toolPicker: PKToolPicker?
+        private var recognitionWork: DispatchWorkItem?
+        private var lastSnapSignature = ""
 
         init(_ parent: PencilCanvasView) {
             self.parent = parent
@@ -59,6 +63,63 @@ struct PencilCanvasView: UIViewRepresentable {
             DispatchQueue.main.async {
                 self.parent.onChange(encoded, size)
             }
+            scheduleShapeRecognition(canvasView)
+        }
+
+        private func scheduleShapeRecognition(_ canvasView: PKCanvasView) {
+            recognitionWork?.cancel()
+            guard parent.shapeRecognition else { return }
+            let work = DispatchWorkItem { [weak self, weak canvasView] in
+                guard let self, let canvasView else { return }
+                self.recognizeLastStroke(canvasView)
+            }
+            recognitionWork = work
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.55, execute: work)
+        }
+
+        private func recognizeLastStroke(_ canvasView: PKCanvasView) {
+            guard parent.shapeRecognition, let last = canvasView.drawing.strokes.last else { return }
+            let controls = Array(last.path)
+            guard controls.count >= 2 else { return }
+            let signature = "\(canvasView.drawing.strokes.count)-\(controls.count)-\(last.ink.color.hexString)"
+            guard signature != lastSnapSignature else { return }
+            let locations = controls.map { $0.location.applying(last.transform) }
+            let payload = locations.map { ["x": Double($0.x), "y": Double($0.y)] }
+            guard let jsonData = try? JSONSerialization.data(withJSONObject: payload),
+                  let json = String(data: jsonData, encoding: .utf8),
+                  let resultJson = SharedBridge.shared.recognizeShapeJson(pointsJson: json),
+                  let shape = PencilInkConverter.parseRecognizedShape(resultJson),
+                  shape.points.count >= 2 else { return }
+            // Skip shapes that are effectively the same stroke (e.g. already snapped).
+            let sameCount = shape.points.count == controls.count
+            let sizeSum = controls.reduce(0.0) { $0 + max(1, Double($1.size.width)) }
+            let width = max(1.5, sizeSum / Double(max(1, controls.count)))
+            let newPoints = shape.points.enumerated().map { index, point in
+                PKStrokePoint(
+                    location: point,
+                    timeOffset: Double(index) * 0.01,
+                    size: CGSize(width: width, height: width),
+                    opacity: 1,
+                    force: 0.7,
+                    azimuth: 0,
+                    altitude: .pi / 4
+                )
+            }
+            guard !sameCount else {
+                lastSnapSignature = signature
+                return
+            }
+            let path = PKStrokePath(controlPoints: newPoints, creationDate: Date())
+            let snapped = PKStroke(ink: last.ink, path: path)
+            var strokes = canvasView.drawing.strokes
+            strokes[strokes.count - 1] = snapped
+            lastSnapSignature = "\(strokes.count)-\(newPoints.count)-\(last.ink.color.hexString)"
+            isUpdating = true
+            canvasView.drawing = PKDrawing(strokes: strokes)
+            isUpdating = false
+            let encoded = canvasView.drawing.dataRepresentation().base64EncodedString()
+            let size = canvasView.bounds.size
+            parent.onChange(encoded, size)
         }
 
         func attachToolPicker(to canvas: PKCanvasView) {
@@ -74,5 +135,19 @@ struct PencilCanvasView: UIViewRepresentable {
             canvas.becomeFirstResponder()
             toolPicker = picker
         }
+    }
+}
+
+private extension UIColor {
+    var hexString: String {
+        var r: CGFloat = 0
+        var g: CGFloat = 0
+        var b: CGFloat = 0
+        var a: CGFloat = 1
+        if !getRed(&r, green: &g, blue: &b, alpha: &a) {
+            var white: CGFloat = 0
+            if getWhite(&white, alpha: &a) { r = white; g = white; b = white }
+        }
+        return String(format: "#%02X%02X%02X", Int(max(0, min(1, r)) * 255), Int(max(0, min(1, g)) * 255), Int(max(0, min(1, b)) * 255))
     }
 }

@@ -90,6 +90,31 @@ struct PaperView: View {
                 }
             }
 
+            // Vector strokes synced from Android (PencilKit strokes are drawn by the canvas above).
+            for stroke in page.strokes where stroke.source != "ios" {
+                guard !stroke.points.isEmpty else { continue }
+                let color = Color(hex: stroke.color).opacity(max(0.05, min(1, stroke.opacity)))
+                if stroke.points.count == 1 {
+                    let p = stroke.points[0]
+                    let r = max(1.0, stroke.width / 2)
+                    context.fill(
+                        Path(ellipseIn: CGRect(x: p.x - r, y: p.y - r, width: r * 2, height: r * 2)),
+                        with: .color(color)
+                    )
+                } else {
+                    var path = Path()
+                    path.move(to: CGPoint(x: stroke.points[0].x, y: stroke.points[0].y))
+                    for point in stroke.points.dropFirst() {
+                        path.addLine(to: CGPoint(x: point.x, y: point.y))
+                    }
+                    context.stroke(
+                        path,
+                        with: .color(color),
+                        style: StrokeStyle(lineWidth: CGFloat(max(1.0, stroke.width)), lineCap: .round, lineJoin: .round)
+                    )
+                }
+            }
+
             for item in page.images {
                 if let ui = MediaUtils.image(fromDataUrl: item.src) {
                     let rect = CGRect(x: item.x, y: item.y, width: max(1, item.width), height: max(1, item.height))

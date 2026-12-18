@@ -1,6 +1,7 @@
 package app.bestnotes.shared.data
 
 import app.bestnotes.shared.currentTimeMillis
+import app.bestnotes.shared.model.Folder
 import app.bestnotes.shared.model.Library
 import app.bestnotes.shared.model.Notebook
 import app.bestnotes.shared.model.PaperColor
@@ -8,7 +9,6 @@ import app.bestnotes.shared.model.PaperStyle
 import app.bestnotes.shared.model.Page
 import app.bestnotes.shared.model.PdfFile
 import app.bestnotes.shared.model.Templates
-import app.bestnotes.shared.model.Tombstones
 import app.bestnotes.shared.model.newId
 import app.bestnotes.shared.model.pageSize
 
@@ -160,6 +160,43 @@ class LibraryRepository(
         persist(library.copy(notebooks = library.notebooks + (id to nb.copy(favorite = !nb.favorite, updatedAt = clock()))))
     }
 
+    fun createFolder(name: String, parentId: String? = null): Folder? {
+        val clean = name.trim()
+        if (clean.isEmpty()) return null
+        val now = clock()
+        val folder = Folder(id = newId(), name = clean.take(60), parentId = parentId, createdAt = now, updatedAt = now)
+        persist(library.copy(folders = library.folders + (folder.id to folder)))
+        return folder
+    }
+
+    fun renameFolder(id: String, name: String) {
+        val folder = library.folders[id] ?: return
+        val clean = name.trim()
+        if (clean.isEmpty()) return
+        persist(library.copy(folders = library.folders + (id to folder.copy(name = clean.take(60), updatedAt = clock()))))
+    }
+
+    fun deleteFolder(id: String) {
+        if (id !in library.folders) return
+        val now = clock()
+        val affected = library.notebooks.filterValues { it.folderId == id }
+        val notebooks = library.notebooks + affected.mapValues { (_, nb) -> nb.copy(folderId = null, updatedAt = now) }
+        val deleted = library.deleted
+        persist(
+            library.copy(
+                folders = library.folders - id,
+                notebooks = notebooks,
+                deleted = deleted.copy(folders = deleted.folders + (id to now)),
+            ),
+        )
+    }
+
+    fun moveNotebookToFolder(notebookId: String, folderId: String?) {
+        val nb = library.notebooks[notebookId] ?: return
+        val target = folderId?.takeIf { it in library.folders }
+        persist(library.copy(notebooks = library.notebooks + (notebookId to nb.copy(folderId = target, updatedAt = clock()))))
+    }
+
     fun duplicateNotebook(id: String): Notebook? {
         val nb = library.notebooks[id] ?: return null
         val now = clock()
@@ -246,71 +283,9 @@ class LibraryRepository(
      * deleted on another device. Returns the number of local rows replaced.
      */
     fun applyRemote(remote: Library): Int {
-        var pulled = 0
-        val deleted = mergeDeleted(library.deleted, remote.deleted)
-
-        fun <T> mergeRows(
-            local: Map<String, T>,
-            incoming: Map<String, T>,
-            tomb: Map<String, Long>,
-            updatedAt: (T) -> Long,
-        ): Pair<Map<String, T>, Int> {
-            var changes = 0
-            val out = local.toMutableMap()
-            // Apply remote deletions first.
-            for ((id, ts) in tomb) {
-                val current = out[id]
-                if (current != null && ts >= updatedAt(current)) {
-                    out.remove(id)
-                    changes++
-                }
-            }
-            for ((id, row) in incoming) {
-                val ts = updatedAt(row)
-                val death = tomb[id]
-                if (death != null && death >= ts) continue
-                val current = out[id]
-                if (current == null || ts > updatedAt(current)) {
-                    out[id] = row
-                    changes++
-                }
-            }
-            return out to changes
-        }
-
-        val (notebooks, n1) = mergeRows(library.notebooks, remote.notebooks, deleted.notebooks, Notebook::updatedAt)
-        val (pages, n2) = mergeRows(library.pages, remote.pages, deleted.pages, Page::updatedAt)
-        val (folders, n3) = mergeRows(library.folders, remote.folders, deleted.folders) { it.updatedAt }
-        val (pdfs, n4) = mergeRows(library.pdfs, remote.pdfs, deleted.pdfs) { it.updatedAt }
-        pulled = n1 + n2 + n3 + n4
-
-        persist(
-            library.copy(
-                notebooks = notebooks,
-                pages = pages,
-                folders = folders,
-                pdfs = pdfs,
-                deleted = deleted,
-            ),
-        )
-        return pulled
-    }
-
-    private fun mergeDeleted(a: Tombstones, b: Tombstones): Tombstones {
-        fun merge(x: Map<String, Long>, y: Map<String, Long>): Map<String, Long> {
-            val out = x.toMutableMap()
-            for ((id, ts) in y) {
-                val old = out[id]
-                out[id] = if (old == null || ts > old) ts else old
-            }
-            return out
-        }
-        return Tombstones(
-            notebooks = merge(a.notebooks, b.notebooks),
-            pages = merge(a.pages, b.pages),
-            folders = merge(a.folders, b.folders),
-            pdfs = merge(a.pdfs, b.pdfs),
-        )
+        val merged = LibraryMerge.merge(library, remote)
+        persist(merged.library)
+        return merged.pulled
     }
 
     fun pageSizeFor(page: Page): Pair<Double, Double> = pageSize(page.orientation)

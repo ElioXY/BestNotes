@@ -85,6 +85,29 @@ final class PDFStore {
                 drawPaperLines(page: page, size: logical, cg: cg)
             }
 
+            // Strokes created in Android (PencilKit ink is rendered from pencilData below).
+            for stroke in page.strokes where stroke.source != "ios" {
+                guard !stroke.points.isEmpty else { continue }
+                let color = UIColor(hex: stroke.color).withAlphaComponent(CGFloat(max(0.05, min(1, stroke.opacity))))
+                if stroke.points.count == 1 {
+                    let p = stroke.points[0]
+                    let r = max(1.0, stroke.width / 2)
+                    color.setFill()
+                    cg.fillEllipse(in: CGRect(x: p.x - r, y: p.y - r, width: r * 2, height: r * 2))
+                } else {
+                    let path = UIBezierPath()
+                    path.move(to: CGPoint(x: stroke.points[0].x, y: stroke.points[0].y))
+                    for point in stroke.points.dropFirst() {
+                        path.addLine(to: CGPoint(x: point.x, y: point.y))
+                    }
+                    path.lineWidth = CGFloat(max(1.0, stroke.width))
+                    path.lineCapStyle = .round
+                    path.lineJoinStyle = .round
+                    color.setStroke()
+                    path.stroke()
+                }
+            }
+
             for image in page.images {
                 if let ui = MediaUtils.image(fromDataUrl: image.src) {
                     ui.draw(in: CGRect(x: image.x, y: image.y, width: max(1, image.width), height: max(1, image.height)))

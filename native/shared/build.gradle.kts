@@ -4,13 +4,19 @@ import org.jetbrains.kotlin.gradle.plugin.mpp.KotlinNativeTarget
 plugins {
     kotlin("multiplatform")
     kotlin("plugin.serialization")
-    id("com.android.library")
+}
+
+val iosOnly = providers.gradleProperty("bestnotes.iosOnly").orNull == "true"
+if (!iosOnly) {
+    apply(plugin = "com.android.library")
 }
 
 kotlin {
-    androidTarget {
-        compilerOptions {
-            jvmTarget.set(JvmTarget.JVM_17)
+    if (!iosOnly) {
+        androidTarget {
+            compilerOptions {
+                jvmTarget.set(JvmTarget.JVM_17)
+            }
         }
     }
 
@@ -34,14 +40,16 @@ kotlin {
     }
 }
 
-android {
-    namespace = "app.bestnotes.shared"
-    compileSdk = 36
-    defaultConfig {
-        minSdk = 26
-    }
-    compileOptions {
-        sourceCompatibility = JavaVersion.VERSION_17
-        targetCompatibility = JavaVersion.VERSION_17
+if (!iosOnly) {
+    extensions.configure<com.android.build.gradle.LibraryExtension>("android") {
+        namespace = "app.bestnotes.shared"
+        compileSdk = 36
+        defaultConfig {
+            minSdk = 26
+        }
+        compileOptions {
+            sourceCompatibility = JavaVersion.VERSION_17
+            targetCompatibility = JavaVersion.VERSION_17
+        }
     }
 }

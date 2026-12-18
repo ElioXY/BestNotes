@@ -68,6 +68,13 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: gradle
+
       - name: Install XcodeGen
         run: |
           set -euo pipefail
@@ -138,17 +145,25 @@ jobs:
       - name: Create or update GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          name: BestNotes 2.0.0 (nativo)
+          name: BestNotes 2.1.0 (nativo)
           body: |
-            ## BestNotes 2.0.0 nativo
+            ## BestNotes 2.1.0 nativo
 
-            Apps nativas para Android e iOS, sin HTML/CSS ni WebView en la interfaz.
+            Apps nativas para Android e iOS. La interfaz usa Jetpack Compose y SwiftUI; no usa HTML/CSS.
 
             ### Archivos
             - `BestNotes-android.apk`: app Android firmada (Android 8 o superior). Instálala directamente.
-            - `BestNotes-unsigned.ipa`: app iOS sin firmar (iOS 16 o superior). Fírmala con tu Apple ID usando Sideloadly, AltStore, TrollStore o Xcode.
+            - `BestNotes-unsigned.ipa`: app iOS sin firmar (iOS 16 o superior). Fírmala con tu Apple ID usando Sideloadly, AltStore o Xcode.
 
-            ### Incluye
+            ### Novedades 2.1.0
+            - El framework KMP `Shared` está enlazado en iOS: IDs, fusión de sincronización y reconocimiento de formas usan la lógica Kotlin compartida.
+            - Tinta entre plataformas: los trazos de PencilKit se guardan como vectores compartidos y se ven en Android; los trazos de Android se dibujan en iOS.
+            - Navegador y YouTube en una ventana nativa flotante, movible y redimensionable dentro de la app.
+            - Vista dividida para abrir dos cuadernos a la vez.
+            - Carpetas para organizar cuadernos y filtrar la biblioteca.
+            - Formas automáticas: líneas, rectángulos, cuadrados, círculos, elipses, triángulos, rombos, polígonos, estrellas y corazones.
+
+            ### Incluye además
             - Biblioteca, plantillas, cuadernos y páginas con papel configurable.
             - Escritura nativa: PencilKit en iOS (Apple Pencil, presión, goma, lazo y regla) y Canvas + lápiz óptico en Android.
             - PDF: importar como cuaderno, leer como fondo y exportar el cuaderno a PDF.
@@ -160,13 +175,8 @@ jobs:
 
             ### Notas
             - La app web/Capacitor anterior sigue en `src/` como referencia.
-            - La lógica compartida KMP se usa en Android; iOS usa Swift con el mismo formato JSON.
             - El IPA no está firmado: requiere firma con Apple ID o certificado de desarrollador.
-
-            ### Limitaciones conocidas
-            - La tinta de PencilKit (iOS) y la de Canvas (Android) no se comparte entre plataformas al sincronizar; sí se comparten PDF, textos, imágenes, papel y estructura de cuadernos.
-            - El navegador y YouTube se abren en las apps del sistema, no en una ventana flotante.
-            - Vista dividida, carpetas y formas automáticas aún no están en la interfaz nativa.
+            - Las ventanas flotantes usan WebKit/WebView solo para mostrar la web o el vídeo; el resto de la interfaz es nativa.
           files: |
             dist/BestNotes-android.apk
             dist/BestNotes-unsigned.ipa

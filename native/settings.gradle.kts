@@ -15,4 +15,8 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "BestNotesNative"
-include(":shared", ":androidApp")
+val iosOnly = providers.gradleProperty("bestnotes.iosOnly").orNull == "true"
+include(":shared")
+if (!iosOnly) {
+    include(":androidApp")
+}

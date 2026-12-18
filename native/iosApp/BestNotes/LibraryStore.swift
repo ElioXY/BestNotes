@@ -1,8 +1,9 @@
 import Foundation
 import SwiftUI
+import Shared
 
 /// Native library store with the same JSON shape as the shared Kotlin module.
-/// Implements last-writer-wins merge with tombstones for cloud sync and backups.
+/// Uses the linked KMP framework for IDs and last-writer-wins merge with tombstones.
 final class LibraryStore: ObservableObject {
     @Published var library = LibraryData()
     private let fileURL: URL
@@ -18,6 +19,10 @@ final class LibraryStore: ObservableObject {
 
     private func now() -> Int64 {
         Int64(Date().timeIntervalSince1970 * 1000)
+    }
+
+    private func sharedId() -> String {
+        SharedBridge.shared.generateId()
     }
 
     private func load() {
@@ -44,7 +49,7 @@ final class LibraryStore: ObservableObject {
         let template = Templates.get(templateId)
         let stamp = now()
         let page = PageData(
-            id: UUID().uuidString.lowercased(),
+            id: sharedId(),
             paper: template.paper,
             background: template.background,
             orientation: template.orientation,
@@ -53,7 +58,7 @@ final class LibraryStore: ObservableObject {
             updatedAt: stamp
         )
         let notebook = NotebookData(
-            id: UUID().uuidString.lowercased(),
+            id: sharedId(),
             title: (title ?? "").nonEmpty ?? template.title,
             cover: template.cover,
             createdAt: stamp,
@@ -75,7 +80,7 @@ final class LibraryStore: ObservableObject {
         var pages: [PageData] = []
         for i in 0..<count {
             let page = PageData(
-                id: UUID().uuidString.lowercased(),
+                id: sharedId(),
                 kind: "pdf",
                 paper: "blank",
                 background: "white",
@@ -90,7 +95,7 @@ final class LibraryStore: ObservableObject {
         }
         let clean = name.replacingOccurrences(of: ".pdf", with: "", options: .caseInsensitive).trimmingCharacters(in: .whitespacesAndNewlines)
         let notebook = NotebookData(
-            id: UUID().uuidString.lowercased(),
+            id: sharedId(),
             title: clean.nonEmpty ?? "Documento",
             cover: CoverSpec(type: "solid", color: "#3B6FB6"),
             createdAt: stamp,
@@ -145,13 +150,13 @@ final class LibraryStore: ObservableObject {
         let stamp = now()
         let copies = nb.pageIds.compactMap { library.pages[$0] }.map { page -> PageData in
             var copy = page
-            copy.id = UUID().uuidString.lowercased()
+            copy.id = sharedId()
             copy.createdAt = stamp
             copy.updatedAt = stamp
             return copy
         }
         var copy = nb
-        copy.id = UUID().uuidString.lowercased()
+        copy.id = sharedId()
         copy.title = "\(nb.title) copia"
         copy.createdAt = stamp
         copy.updatedAt = stamp
@@ -169,7 +174,7 @@ final class LibraryStore: ObservableObject {
         let stamp = now()
         let last = nb.pageIds.last.flatMap { library.pages[$0] }
         let page = PageData(
-            id: UUID().uuidString.lowercased(),
+            id: sharedId(),
             paper: last?.paper ?? "ruled",
             background: last?.background ?? "white",
             orientation: last?.orientation ?? "portrait",
@@ -191,7 +196,7 @@ final class LibraryStore: ObservableObject {
         library.pages.removeValue(forKey: pageId)
         library.deleted.pages[pageId] = stamp
         if nb.pageIds.isEmpty {
-            let fresh = PageData(id: UUID().uuidString.lowercased(), createdAt: stamp, updatedAt: stamp)
+            let fresh = PageData(id: sharedId(), createdAt: stamp, updatedAt: stamp)
             library.pages[fresh.id] = fresh
             nb.pageIds.append(fresh.id)
         }
@@ -205,7 +210,7 @@ final class LibraryStore: ObservableObject {
         guard var nb = library.notebooks[notebookId], let page = library.pages[pageId], let index = nb.pageIds.firstIndex(of: pageId) else { return nil }
         let stamp = now()
         var copy = page
-        copy.id = UUID().uuidString.lowercased()
+        copy.id = sharedId()
         copy.createdAt = stamp
         copy.updatedAt = stamp
         library.pages[copy.id] = copy
@@ -228,9 +233,70 @@ final class LibraryStore: ObservableObject {
         save()
     }
 
-    /// Merge remote rows (sync pull or backup restore) using last-writer-wins and tombstones.
+    // MARK: - Folders
+
+    @discardableResult
+    func createFolder(_ name: String) -> FolderData? {
+        let clean = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !clean.isEmpty else { return nil }
+        let stamp = now()
+        let folder = FolderData(id: sharedId(), name: String(clean.prefix(60)), parentId: nil, createdAt: stamp, updatedAt: stamp)
+        library.folders[folder.id] = folder
+        save()
+        return folder
+    }
+
+    func renameFolder(_ id: String, name: String) {
+        let clean = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !clean.isEmpty, var folder = library.folders[id] else { return }
+        folder.name = String(clean.prefix(60))
+        folder.updatedAt = now()
+        library.folders[id] = folder
+        save()
+    }
+
+    func deleteFolder(_ id: String) {
+        guard library.folders[id] != nil else { return }
+        let stamp = now()
+        library.folders.removeValue(forKey: id)
+        for (nbId, var nb) in library.notebooks where nb.folderId == id {
+            nb.folderId = nil
+            nb.updatedAt = stamp
+            library.notebooks[nbId] = nb
+        }
+        library.deleted.folders[id] = stamp
+        save()
+    }
+
+    func moveNotebook(_ notebookId: String, to folderId: String?) {
+        guard var nb = library.notebooks[notebookId] else { return }
+        nb.folderId = folderId.flatMap { library.folders[$0] != nil ? $0 : nil }
+        nb.updatedAt = now()
+        library.notebooks[notebookId] = nb
+        save()
+    }
+
+    /// Merge remote rows (sync pull or backup restore) through the linked KMP framework.
     @discardableResult
     func applyRemote(_ remote: LibraryData) -> Int {
+        let encoder = JSONEncoder()
+        if let localData = try? encoder.encode(library),
+           let localJson = String(data: localData, encoding: .utf8),
+           let remoteData = try? encoder.encode(remote),
+           let remoteJson = String(data: remoteData, encoding: .utf8) {
+            let outcome = SharedBridge.shared.mergeLibraries(localJson: localJson, remoteJson: remoteJson)
+            if let mergedData = outcome.json.data(using: .utf8),
+               let merged = try? JSONDecoder().decode(LibraryData.self, from: mergedData) {
+                library = merged
+                save()
+                return Int(outcome.pulled)
+            }
+        }
+        return legacyApplyRemote(remote)
+    }
+
+    /// Swift fallback if the shared bridge cannot decode the payload.
+    private func legacyApplyRemote(_ remote: LibraryData) -> Int {
         var pulled = 0
         let deleted = mergeDeleted(library.deleted, remote.deleted)
         let tomb = deleted

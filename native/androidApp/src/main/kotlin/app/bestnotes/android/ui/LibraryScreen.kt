@@ -15,16 +15,23 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.CreateNewFolder
 import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.FolderDelete
+import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.MenuBook
 import androidx.compose.material.icons.rounded.PictureAsPdf
 import androidx.compose.material.icons.rounded.Search
@@ -69,11 +76,27 @@ fun LibraryScreen(
     onToggleFavorite: (String) -> Unit,
     onImportPdf: (Uri) -> Unit,
     onOpenSettings: () -> Unit,
+    onCreateFolder: (String) -> Unit = {},
+    onDeleteFolder: (String) -> Unit = {},
+    onMoveNotebook: (String, String?) -> Unit = { _, _ -> },
 ) {
     var query by remember { mutableStateOf("") }
-    val notebooks = remember(library, query) {
+    var selectedFolderId by remember { mutableStateOf<String?>(null) }
+    var showNewFolder by remember { mutableStateOf(false) }
+    var folderDraft by remember { mutableStateOf("") }
+    var pendingMove by remember { mutableStateOf<Notebook?>(null) }
+    val folders = remember(library) { library.folders.values.sortedBy { it.name.lowercase() } }
+    if (selectedFolderId != null && selectedFolderId != "" && selectedFolderId !in library.folders) selectedFolderId = null
+    val notebooks = remember(library, query, selectedFolderId) {
         library.notebooks.values
-            .filter { query.isBlank() || it.title.contains(query.trim(), ignoreCase = true) }
+            .filter { nb ->
+                val inFolder = when (selectedFolderId) {
+                    null -> true
+                    "" -> nb.folderId == null
+                    else -> nb.folderId == selectedFolderId
+                }
+                inFolder && (query.isBlank() || nb.title.contains(query.trim(), ignoreCase = true))
+            }
             .sortedWith(
                 compareByDescending<Notebook> { it.favorite }
                     .thenByDescending { it.lastOpenedAt }
@@ -126,6 +149,51 @@ fun LibraryScreen(
                         singleLine = true,
                         shape = RoundedCornerShape(14.dp),
                     )
+                }
+                item {
+                    LazyRow(
+                        modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp),
+                        contentPadding = PaddingValues(horizontal = 14.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        item {
+                            FolderChip("Todos", selectedFolderId == null) { selectedFolderId = null }
+                        }
+                        item {
+                            FolderChip("Sin carpeta", selectedFolderId == "") { selectedFolderId = "" }
+                        }
+                        items(folders, key = { it.id }) { folder ->
+                            FolderChip(folder.name, selectedFolderId == folder.id) { selectedFolderId = folder.id }
+                        }
+                        item {
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = MaterialTheme.colorScheme.surfaceVariant,
+                                modifier = Modifier.clickable {
+                                    folderDraft = ""
+                                    showNewFolder = true
+                                },
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Icon(Icons.Rounded.CreateNewFolder, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(4.dp))
+                                    Text("Carpeta", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                }
+                            }
+                        }
+                        val currentFolder = selectedFolderId?.takeIf { it.isNotEmpty() }
+                        if (currentFolder != null) {
+                            item {
+                                IconButton(onClick = { onDeleteFolder(currentFolder); selectedFolderId = null }) {
+                                    Icon(Icons.Rounded.FolderDelete, contentDescription = "Eliminar carpeta", tint = MaterialTheme.colorScheme.error)
+                                }
+                            }
+                        }
+                    }
                 }
                 item {
                     Text(
@@ -217,10 +285,12 @@ fun LibraryScreen(
                                 NotebookCard(
                                     notebook = nb,
                                     pageCount = nb.pageIds.count { it in library.pages },
+                                    folderName = nb.folderId?.let { id -> library.folders[id]?.name },
                                     modifier = Modifier.weight(1f),
                                     onOpen = { onOpen(nb.id) },
                                     onToggleFavorite = { onToggleFavorite(nb.id) },
                                     onDelete = { pendingDelete = nb },
+                                    onMove = { pendingMove = nb },
                                 )
                             }
                             if (rowItems.size == 1) Spacer(Modifier.weight(1f))
@@ -256,16 +326,93 @@ fun LibraryScreen(
             },
         )
     }
+
+    if (showNewFolder) {
+        AlertDialog(
+            onDismissRequest = { showNewFolder = false },
+            title = { Text("Nueva carpeta") },
+            text = {
+                OutlinedTextField(
+                    value = folderDraft,
+                    onValueChange = { folderDraft = it },
+                    singleLine = true,
+                    label = { Text("Nombre") },
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = folderDraft.isNotBlank(),
+                    onClick = {
+                        onCreateFolder(folderDraft.trim())
+                        folderDraft = ""
+                        showNewFolder = false
+                    },
+                ) { Text("Crear") }
+            },
+            dismissButton = { TextButton(onClick = { showNewFolder = false }) { Text("Cancelar") } },
+        )
+    }
+
+    pendingMove?.let { nb ->
+        AlertDialog(
+            onDismissRequest = { pendingMove = null },
+            title = { Text("Mover «${nb.title}»") },
+            text = {
+                Column(modifier = Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState())) {
+                    FolderPickRow(if (nb.folderId == null) "✓ Sin carpeta" else "Sin carpeta") {
+                        onMoveNotebook(nb.id, null)
+                        pendingMove = null
+                    }
+                    folders.forEach { folder ->
+                        FolderPickRow(if (nb.folderId == folder.id) "✓ ${folder.name}" else folder.name) {
+                            onMoveNotebook(nb.id, folder.id)
+                            pendingMove = null
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { pendingMove = null }) { Text("Cerrar") } },
+        )
+    }
+}
+
+@Composable
+private fun FolderChip(label: String, selected: Boolean, onClick: () -> Unit) {
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = if (selected) GnBlue else MaterialTheme.colorScheme.surface,
+        contentColor = if (selected) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.clickable { onClick() },
+    ) {
+        Row(modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(
+                if (label == "Todos") Icons.Rounded.FolderOpen else Icons.Rounded.Folder,
+                contentDescription = null,
+                modifier = Modifier.size(15.dp),
+            )
+            Spacer(Modifier.width(5.dp))
+            Text(label, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+        }
+    }
+}
+
+@Composable
+private fun FolderPickRow(label: String, onClick: () -> Unit) {
+    TextButton(onClick = onClick, modifier = Modifier.fillMaxWidth()) {
+        Text(label, modifier = Modifier.fillMaxWidth(), textAlign = androidx.compose.ui.text.style.TextAlign.Start)
+    }
 }
 
 @Composable
 private fun NotebookCard(
     notebook: Notebook,
     pageCount: Int,
+    folderName: String?,
     modifier: Modifier = Modifier,
     onOpen: () -> Unit,
     onToggleFavorite: () -> Unit,
     onDelete: () -> Unit,
+    onMove: () -> Unit,
 ) {
     Column(modifier = modifier) {
         Box(
@@ -299,6 +446,17 @@ private fun NotebookCard(
                     modifier = Modifier.size(18.dp),
                 )
             }
+            IconButton(
+                modifier = Modifier.align(Alignment.CenterEnd).size(34.dp),
+                onClick = onMove,
+            ) {
+                Icon(
+                    Icons.Rounded.Folder,
+                    contentDescription = "Mover a carpeta",
+                    tint = Color.White.copy(alpha = 0.9f),
+                    modifier = Modifier.size(18.dp),
+                )
+            }
             Text(
                 notebook.title,
                 modifier = Modifier.align(Alignment.BottomStart).padding(12.dp),
@@ -312,9 +470,11 @@ private fun NotebookCard(
         Spacer(Modifier.height(6.dp))
         Text(notebook.title, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         Text(
-            "$pageCount ${if (pageCount == 1) "página" else "páginas"}",
+            "$pageCount ${if (pageCount == 1) "página" else "páginas"}" + (folderName?.let { " · $it" } ?: ""),
             fontSize = 11.sp,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
         )
         Spacer(Modifier.height(4.dp))
     }

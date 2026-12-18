@@ -118,6 +118,8 @@ data class InkStroke(
     val penStyle: PenStyle? = null,
     val pressureSensitivity: Double? = null,
     val lineStyle: StrokeLineStyle? = null,
+    /** Platform origin of converted ink (for example "ios" for PencilKit strokes). */
+    val source: String? = null,
 )
 
 @Serializable
@@ -218,6 +220,8 @@ data class Page(
     val updatedAt: Long = 0L,
     /** Native PencilKit drawing (base64) used by the iOS app. */
     val pencilData: String? = null,
+    val pencilWidth: Double? = null,
+    val pencilHeight: Double? = null,
 )
 
 @Serializable

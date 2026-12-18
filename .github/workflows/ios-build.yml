@@ -20,6 +20,12 @@ on:
     branches: [main]
     paths:
       - 'native/iosApp/**'
+      - 'native/shared/**'
+      - 'native/build.gradle.kts'
+      - 'native/settings.gradle.kts'
+      - 'native/gradle.properties'
+      - 'native/gradlew'
+      - 'native/gradle/**'
       - '.github/workflows/ios-build.yml'
 
 jobs:
@@ -30,6 +36,13 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: gradle
 
       - name: Install XcodeGen
         run: |

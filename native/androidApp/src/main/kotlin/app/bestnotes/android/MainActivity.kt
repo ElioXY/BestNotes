@@ -4,6 +4,8 @@ import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
@@ -51,6 +53,7 @@ class MainActivity : ComponentActivity() {
 private sealed interface Screen {
     data object Library : Screen
     data class Notebook(val id: String) : Screen
+    data class Split(val leftId: String, val rightId: String) : Screen
 }
 
 @Composable
@@ -122,6 +125,18 @@ private fun BestNotesApp(
                     },
                     onImportPdf = ::importPdf,
                     onOpenSettings = { showSettings = true },
+                    onCreateFolder = { name ->
+                        repository.createFolder(name)
+                        refreshLibrary()
+                    },
+                    onDeleteFolder = { id ->
+                        repository.deleteFolder(id)
+                        refreshLibrary()
+                    },
+                    onMoveNotebook = { id, folderId ->
+                        repository.moveNotebookToFolder(id, folderId)
+                        refreshLibrary()
+                    },
                 )
 
                 is Screen.Notebook -> NotebookScreen(
@@ -136,7 +151,54 @@ private fun BestNotesApp(
                         screen = Screen.Library
                     },
                     onLibraryChanged = ::refreshLibrary,
+                    onOpenSplit = { otherId ->
+                        refreshLibrary()
+                        screen = Screen.Split(current.id, otherId)
+                    },
                 )
+
+                is Screen.Split -> Box(modifier = Modifier.fillMaxSize()) {
+                    Row(modifier = Modifier.fillMaxSize()) {
+                        NotebookScreen(
+                            notebookId = current.leftId,
+                            repository = repository,
+                            settings = settings,
+                            pdfStore = pdfStore,
+                            taskRepository = taskRepository,
+                            onSettingsChange = ::updateSettings,
+                            onBack = {
+                                refreshLibrary()
+                                screen = Screen.Library
+                            },
+                            onLibraryChanged = ::refreshLibrary,
+                            modifier = Modifier.weight(1f),
+                            compact = true,
+                            onOpenSplit = { otherId ->
+                                refreshLibrary()
+                                screen = Screen.Split(current.leftId, otherId)
+                            },
+                        )
+                        NotebookScreen(
+                            notebookId = current.rightId,
+                            repository = repository,
+                            settings = settings,
+                            pdfStore = pdfStore,
+                            taskRepository = taskRepository,
+                            onSettingsChange = ::updateSettings,
+                            onBack = {
+                                refreshLibrary()
+                                screen = Screen.Notebook(current.leftId)
+                            },
+                            onLibraryChanged = ::refreshLibrary,
+                            modifier = Modifier.weight(1f),
+                            compact = true,
+                            onOpenSplit = { otherId ->
+                                refreshLibrary()
+                                screen = Screen.Split(current.leftId, otherId)
+                            },
+                        )
+                    }
+                }
             }
 
             if (showSettings) {

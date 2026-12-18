@@ -6,8 +6,15 @@ import UIKit
 struct NotebookView: View {
     @ObservedObject var store: LibraryStore
     let notebookId: String
+    var compact: Bool = false
+    var onCloseSplit: (() -> Void)? = nil
+    var onOpenSplit: ((String) -> Void)? = nil
     @EnvironmentObject var appSettings: AppSettings
     @StateObject private var audio = AudioManager()
+
+    @State private var showSplit = false
+    @State private var splitRightId: String? = nil
+    @State private var floating: FloatingTarget? = nil
 
     @State private var pageIndex = 0
     @State private var showRename = false
@@ -36,6 +43,7 @@ struct NotebookView: View {
         ZStack {
             Color(hex: "#EFE8DA").ignoresSafeArea()
             VStack(spacing: 0) {
+                if compact { compactHeader }
                 if let page {
                     pageNavBar(page)
                     pageCanvas(page)
@@ -46,10 +54,14 @@ struct NotebookView: View {
                         .foregroundColor(Color(hex: "#241C14"))
                 }
             }
+            if let floating {
+                FloatingWebWindow(target: floating, onClose: { self.floating = nil })
+            }
         }
-        .navigationTitle(notebook?.title ?? "Cuaderno")
+        .navigationTitle(compact ? "" : (notebook?.title ?? "Cuaderno"))
         .navigationBarTitleDisplayMode(.inline)
-        .toolbar(.visible, for: .navigationBar)
+        .navigationBarBackButtonHidden(compact)
+        .toolbar(compact ? .hidden : .visible, for: .navigationBar)
         .toolbarBackground(Color(hex: "#274F91"), for: .navigationBar)
         .toolbarBackground(.visible, for: .navigationBar)
         .toolbarColorScheme(.dark, for: .navigationBar)
@@ -115,7 +127,32 @@ struct NotebookView: View {
             StickerSheet { addSticker($0) }
         }
         .sheet(isPresented: $showStudy) {
-            StudyToolsSheet()
+            let others = store.library.notebooks.values
+                .filter { $0.id != notebookId }
+                .sorted { $0.lastOpenedAt > $1.lastOpenedAt }
+            StudyToolsSheet(
+                otherNotebooks: Array(others),
+                onOpenSplit: { id in
+                    if let external = onOpenSplit {
+                        external(id)
+                    } else {
+                        splitRightId = id
+                        showSplit = true
+                    }
+                },
+                onCreateAndSplit: {
+                    let nb = store.createNotebook(templateId: "blank")
+                    if let external = onOpenSplit {
+                        external(nb.id)
+                    } else {
+                        splitRightId = nb.id
+                        showSplit = true
+                    }
+                },
+                onOpen: { url, title in
+                    floating = FloatingTarget(url: url, title: title)
+                }
+            )
         }
         .sheet(isPresented: $showSearch) {
             NotebookSearchSheet(pages: pages) { index in
@@ -127,6 +164,12 @@ struct NotebookView: View {
         }
         .sheet(isPresented: $showShare) {
             NotebookShareSheet(title: notebook?.title ?? "Cuaderno", pages: pages)
+        }
+        .fullScreenCover(isPresented: $showSplit) {
+            if let rightId = splitRightId {
+                SplitNotebookScreen(store: store, leftId: notebookId, rightId: rightId)
+                    .environmentObject(appSettings)
+            }
         }
         .sheet(isPresented: $showCamera) {
             CameraPicker { image in
@@ -152,8 +195,39 @@ struct NotebookView: View {
 
     // MARK: - Page chrome
 
+    private var compactHeader: some View {
+        HStack(spacing: 6) {
+            Button {
+                onCloseSplit?()
+            } label: {
+                Image(systemName: "xmark")
+                    .font(.system(size: 13, weight: .bold))
+                    .frame(width: 30, height: 30)
+            }
+            .accessibilityLabel("Cerrar vista dividida")
+            Text(notebook?.title ?? "Cuaderno")
+                .font(.system(size: 13, weight: .bold))
+                .lineLimit(1)
+            Spacer(minLength: 4)
+            Button {
+                if store.addPage(to: notebookId) != nil {
+                    pageIndex = max(0, (store.library.notebooks[notebookId]?.pageIds.count ?? 1) - 1)
+                }
+            } label: {
+                Image(systemName: "plus")
+                    .font(.system(size: 13, weight: .bold))
+                    .frame(width: 28, height: 30)
+            }
+            .accessibilityLabel("Añadir página")
+        }
+        .foregroundColor(.white)
+        .padding(.horizontal, 8)
+        .padding(.vertical, 3)
+        .background(Color(hex: "#274F91"))
+    }
+
     private func pageNavBar(_ page: PageData) -> some View {
-        HStack(spacing: 10) {
+        HStack(spacing: compact ? 4 : 10) {
             Button {
                 pageIndex = max(0, pageIndex - 1)
             } label: {
@@ -164,8 +238,8 @@ struct NotebookView: View {
             .disabled(pageIndex <= 0)
             .foregroundColor(pageIndex <= 0 ? .secondary : Color(hex: "#274F91"))
 
-            Text("Página \(pageIndex + 1) de \(pages.count)")
-                .font(.system(size: 13, weight: .semibold))
+            Text(compact ? "\(pageIndex + 1)/\(pages.count)" : "Página \(pageIndex + 1) de \(pages.count)")
+                .font(.system(size: compact ? 11 : 13, weight: .semibold))
                 .foregroundColor(Color(hex: "#241C14"))
 
             Button {
@@ -180,14 +254,16 @@ struct NotebookView: View {
 
             Spacer()
 
-            Button {
-                showPages = true
-            } label: {
-                Label("Papel", systemImage: "doc.on.doc")
-                    .font(.system(size: 12.5, weight: .semibold))
-                    .foregroundColor(Color(hex: "#274F91"))
+            if !compact {
+                Button {
+                    showPages = true
+                } label: {
+                    Label("Papel", systemImage: "doc.on.doc")
+                        .font(.system(size: 12.5, weight: .semibold))
+                        .foregroundColor(Color(hex: "#274F91"))
+                }
+                .accessibilityLabel("Páginas y papel")
             }
-            .accessibilityLabel("Páginas y papel")
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 4)
@@ -206,11 +282,19 @@ struct NotebookView: View {
                     PencilCanvasView(
                         pageId: page.id,
                         pencilData: page.pencilData,
+                        shapeRecognition: appSettings.settings.shapeRecognition,
                         onChange: { encoded, size in
                             updatePage(page.id) { current in
                                 current.pencilData = encoded
                                 current.pencilWidth = Double(size.width)
                                 current.pencilHeight = Double(size.height)
+                                if let data = Data(base64Encoded: encoded), let drawing = try? PKDrawing(data: data) {
+                                    let landscape = current.orientation == "landscape"
+                                    let pw: Double = landscape ? 1754 : 1240
+                                    let ph: Double = landscape ? 1240 : 1754
+                                    let converted = PencilInkConverter.strokes(from: drawing, canvasSize: size, pageWidth: pw, pageHeight: ph)
+                                    current.strokes = current.strokes.filter { $0.source != "ios" } + converted
+                                }
                             }
                         }
                     )
@@ -391,6 +475,41 @@ struct NotebookView: View {
             size: 110
         )
         updatePage(page.id) { $0.stickers.append(item) }
+    }
+}
+
+/// Two notebooks side by side, each with its own compact header, paper and dock.
+struct SplitNotebookScreen: View {
+    @ObservedObject var store: LibraryStore
+    let leftId: String
+    @State var rightId: String
+    @EnvironmentObject var appSettings: AppSettings
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            HStack(spacing: 0) {
+                NotebookView(
+                    store: store,
+                    notebookId: leftId,
+                    compact: true,
+                    onCloseSplit: { dismiss() },
+                    onOpenSplit: { rightId = $0 }
+                )
+                Divider()
+                NotebookView(
+                    store: store,
+                    notebookId: rightId,
+                    compact: true,
+                    onCloseSplit: { dismiss() },
+                    onOpenSplit: { rightId = $0 }
+                )
+            }
+            .toolbar(.hidden, for: .navigationBar)
+            .background(Color(hex: "#EFE8DA").ignoresSafeArea())
+            .navigationBarBackButtonHidden(true)
+        }
+        .environmentObject(appSettings)
     }
 }
 

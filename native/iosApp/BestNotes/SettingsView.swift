@@ -42,7 +42,7 @@ struct SettingsView: View {
                 }
 
                 Section {
-                    Text("BestNotes 2.0.0 · Apps nativas Android e iOS con lógica compartida. La app web anterior sigue en el repositorio como referencia.")
+                    Text("BestNotes 2.1.0 · Apps nativas Android e iOS con lógica KMP compartida, vista dividida, carpetas, formas automáticas y ventana flotante.")
                         .font(.footnote)
                         .foregroundColor(.secondary)
                 }
@@ -333,7 +333,7 @@ struct WritingSettingsView: View {
             }
             Section("Escritura") {
                 Toggle("Rechazo de palma (PencilKit)", isOn: $appSettings.settings.palmRejection)
-                Toggle("Formas automáticas (experimental)", isOn: $appSettings.settings.shapeRecognition)
+                Toggle("Formas automáticas", isOn: $appSettings.settings.shapeRecognition)
                 Toggle("Mostrar números de página", isOn: $appSettings.settings.showPageNumbers)
                 Text("En iOS la tinta usa el motor nativo PencilKit: Apple Pencil, presión, inclinación, goma, lazo y regla funcionan con las herramientas nativas.")
                     .font(.footnote)

@@ -45,6 +45,7 @@ import app.bestnotes.shared.ink.rulerEdgePoint
 import app.bestnotes.shared.ink.rulerNearestEdge
 import app.bestnotes.shared.ink.rulerPxPerUnit
 import app.bestnotes.shared.ink.rulerSnapPoint
+import app.bestnotes.shared.ink.recognizeShape
 import app.bestnotes.shared.ink.selectionBounds
 import app.bestnotes.shared.ink.stabilizePoint
 import app.bestnotes.shared.model.InkStroke
@@ -99,6 +100,7 @@ fun InkCanvas(
     ruler: RulerGuide?,
     selectionIds: Set<String>,
     palmRejection: Boolean,
+    shapeRecognition: Boolean = false,
     backgroundImage: ImageBitmap? = null,
     modifier: Modifier = Modifier,
     onStrokesCommit: (List<InkStroke>) -> Unit,
@@ -354,7 +356,13 @@ fun InkCanvas(
                 val finished = drag.active
                 activeStroke = null
                 if (finished != null && finished.points.isNotEmpty() && finished.tool != "laser") {
-                    val next = draftStrokes + finished
+                    val snapped = if (shapeRecognition && finished.tool == "pen" && finished.lineStyle == StrokeLineStyle.SOLID) {
+                        val shape = recognizeShape(finished.points)
+                        if (shape != null && shape.points.size >= 2) {
+                            finished.copy(points = shape.points.map { Point(it.x, it.y, 0.65) })
+                        } else finished
+                    } else finished
+                    val next = draftStrokes + snapped
                     draftStrokes = next
                     onStrokesCommit(next)
                 }
