@@ -1,6 +1,6 @@
 name: iOS Build
 
-# Builds the native iOS app (SwiftUI + PencilKit) unsigned on a macOS runner.
+# Builds the native iOS app (SwiftUI + PencilKit + Shared.framework KMP) unsigned on a macOS runner.
 # The .ipa is signed later with the user's Apple ID (Sideloadly, AltStore, etc.).
 
 on:
