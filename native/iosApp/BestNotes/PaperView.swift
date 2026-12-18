@@ -1,8 +1,10 @@
 import SwiftUI
+import UIKit
 
-/// Native SwiftUI paper + template text layer drawn under the PencilKit canvas.
+/// Native SwiftUI paper + template text + images/stickers layer drawn under the PencilKit canvas.
 struct PaperView: View {
     let page: PageData
+    let pdfImage: UIImage?
 
     private var pageSize: CGSize {
         let base = CGSize(width: 1240, height: 1754)
@@ -15,69 +17,84 @@ struct PaperView: View {
             context.scaleBy(x: scale, y: scale)
             let w = pageSize.width
             let h = pageSize.height
-            let bg: Color
-            switch page.background {
-            case "ivory": bg = Color(hex: "#FBF7EE")
-            case "yellow": bg = Color(hex: "#FFF6CC")
-            case "green": bg = Color(hex: "#E8F4EA")
-            case "dark": bg = Color(hex: "#1F2226")
-            default: bg = .white
-            }
-            context.fill(Path(CGRect(x: 0, y: 0, width: w, height: h)), with: .color(bg))
-            let dark = page.background == "dark"
-            let lineColor = dark ? Color(hex: "#3D434C") : Color(hex: "#C9D9EE")
-            let marginColor = dark ? Color(hex: "#7A4A4A") : Color(hex: "#E57373")
-            let thin: CGFloat = 1.6
+            let full = CGRect(x: 0, y: 0, width: w, height: h)
 
-            switch page.paper {
-            case "blank":
-                break
-            case "ruled", "narrow", "cornell":
-                let step: Double = page.paper == "narrow" ? 40 : 58
-                var y = 190.0
-                while y < h {
-                    drawLine(&context, 0, y, w, y, lineColor, thin)
-                    y += step
+            if let pdfImage {
+                context.draw(Image(uiImage: pdfImage), in: full)
+            } else {
+                let bg: Color
+                switch page.background {
+                case "ivory": bg = Color(hex: "#FBF7EE")
+                case "yellow": bg = Color(hex: "#FFF6CC")
+                case "green": bg = Color(hex: "#E8F4EA")
+                case "dark": bg = Color(hex: "#1F2226")
+                default: bg = .white
                 }
-                if page.paper == "cornell" {
-                    drawLine(&context, 92, 0, 92, h, marginColor, 2)
-                    drawLine(&context, 455, 230, 455, h, lineColor, thin)
-                } else {
-                    drawLine(&context, 86, 0, 86, h, marginColor, 1.4)
-                }
-            case "grid", "graph":
-                let step: Double = page.paper == "graph" ? 36 : 58
-                var x = 0.0
-                while x < w {
-                    drawLine(&context, x, 0, x, h, lineColor, thin)
-                    x += step
-                }
-                var y = 0.0
-                while y < h {
-                    drawLine(&context, 0, y, w, y, lineColor, thin)
-                    y += step
-                }
-            case "dots":
-                var y = 60.0
-                while y < h {
-                    var x = 60.0
-                    while x < w {
-                        context.fill(Path(ellipseIn: CGRect(x: x - 2.6, y: y - 2.6, width: 5.2, height: 5.2)), with: .color(lineColor))
-                        x += 58
+                context.fill(Path(full), with: .color(bg))
+                if page.kind != "pdf" {
+                    let dark = page.background == "dark"
+                    let lineColor = dark ? Color(hex: "#3D434C") : Color(hex: "#C9D9EE")
+                    let marginColor = dark ? Color(hex: "#7A4A4A") : Color(hex: "#E57373")
+                    let thin: CGFloat = 1.6
+
+                    switch page.paper {
+                    case "blank":
+                        break
+                    case "ruled", "narrow", "cornell":
+                        let step: Double = page.paper == "narrow" ? 40 : 58
+                        var y = 190.0
+                        while y < Double(h) {
+                            drawLine(&context, 0, y, Double(w), y, lineColor, thin)
+                            y += step
+                        }
+                        if page.paper == "cornell" {
+                            drawLine(&context, 92, 0, 92, Double(h), marginColor, 2)
+                            drawLine(&context, 455, 230, 455, Double(h), lineColor, thin)
+                        } else {
+                            drawLine(&context, 86, 0, 86, Double(h), marginColor, 1.4)
+                        }
+                    case "grid", "graph":
+                        let step: Double = page.paper == "graph" ? 36 : 58
+                        var x = 0.0
+                        while x < Double(w) {
+                            drawLine(&context, x, 0, x, Double(h), lineColor, thin)
+                            x += step
+                        }
+                        var y = 0.0
+                        while y < Double(h) {
+                            drawLine(&context, 0, y, Double(w), y, lineColor, thin)
+                            y += step
+                        }
+                    case "dots":
+                        var y = 60.0
+                        while y < Double(h) {
+                            var x = 60.0
+                            while x < Double(w) {
+                                context.fill(Path(ellipseIn: CGRect(x: x - 2.6, y: y - 2.6, width: 5.2, height: 5.2)), with: .color(lineColor))
+                                x += 58
+                            }
+                            y += 58
+                        }
+                    case "music":
+                        var top = 160.0
+                        while top + 56 < Double(h) {
+                            for i in 0..<5 {
+                                let y = top + Double(i) * 14
+                                drawLine(&context, 70, y, Double(w) - 70, y, lineColor, thin)
+                            }
+                            top += 170
+                        }
+                    default:
+                        break
                     }
-                    y += 58
                 }
-            case "music":
-                var top = 160.0
-                while top + 56 < h {
-                    for i in 0..<5 {
-                        let y = top + Double(i) * 14
-                        drawLine(&context, 70, y, w - 70, y, lineColor, thin)
-                    }
-                    top += 170
+            }
+
+            for item in page.images {
+                if let ui = MediaUtils.image(fromDataUrl: item.src) {
+                    let rect = CGRect(x: item.x, y: item.y, width: max(1, item.width), height: max(1, item.height))
+                    context.draw(Image(uiImage: ui), in: rect)
                 }
-            default:
-                break
             }
 
             for item in page.texts {
@@ -95,9 +112,16 @@ struct PaperView: View {
                 let resolved = context.resolve(
                     Text(item.text)
                         .font(font)
-                        .foregroundStyle(Color(hex: item.color))
+                        .foregroundColor(Color(hex: item.color))
                 )
-                context.draw(resolved, at: CGPoint(x: item.x, y: item.y + item.fontSize * 0.8), anchor: .topLeading)
+                context.draw(resolved, at: CGPoint(x: item.x, y: item.y + item.fontSize * 0.05), anchor: .topLeading)
+            }
+
+            for sticker in page.stickers {
+                let resolved = context.resolve(
+                    Text(sticker.emoji).font(.system(size: sticker.size))
+                )
+                context.draw(resolved, at: CGPoint(x: sticker.x, y: sticker.y), anchor: .topLeading)
             }
         }
         .aspectRatio(pageSize.width / pageSize.height, contentMode: .fit)

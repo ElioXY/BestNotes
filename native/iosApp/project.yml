@@ -32,6 +32,9 @@ targets:
         CFBundleShortVersionString: "2.0.0"
         CFBundleVersion: "200"
         UILaunchScreen: {}
+        NSMicrophoneUsageDescription: "BestNotes usa el micrófono para grabar clases y notas de voz en tus páginas."
+        NSCameraUsageDescription: "BestNotes usa la cámara para añadir fotos de apuntes o pizarra a tus páginas."
+        NSPhotoLibraryUsageDescription: "BestNotes usa tus fotos para insertarlas en las páginas de tus cuadernos."
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait
           - UIInterfaceOrientationLandscapeLeft
@@ -42,3 +45,5 @@ targets:
           - UIInterfaceOrientationLandscapeLeft
           - UIInterfaceOrientationLandscapeRight
         UIRequiresFullScreen: false
+        UIFileSharingEnabled: true
+        LSSupportsOpeningDocumentsInPlace: true

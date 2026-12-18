@@ -3,6 +3,7 @@ package app.bestnotes.shared
 import app.bestnotes.shared.data.InMemoryStorage
 import app.bestnotes.shared.data.LibraryCodec
 import app.bestnotes.shared.data.LibraryRepository
+import app.bestnotes.shared.data.TaskRepository
 import app.bestnotes.shared.ink.penWidthFactor
 import app.bestnotes.shared.ink.polygonSelect
 import app.bestnotes.shared.ink.defaultRuler
@@ -129,6 +130,44 @@ class BestNotesSharedTest {
         assertEquals(1.0, penWidthFactor(PenStyle.FOUNTAIN, 0.2, 0.0))
         assertTrue(penWidthFactor(PenStyle.BRUSH, 0.2, 1.0) < penWidthFactor(PenStyle.BRUSH, 0.9, 1.0))
         assertTrue(penWidthFactor(PenStyle.FOUNTAIN, 0.2, 1.0) >= 0.4)
+    }
+
+    @Test
+    fun pdfDuplicateAndFavorite() {
+        val repository = repo()
+        val pdfNb = repository.importPdfNotebook("pdf-1", "Clase.pdf", 2048L, 3)
+        assertEquals(3, pdfNb.pageIds.size)
+        assertEquals("pdf", repository.library.pages[pdfNb.pageIds[0]]?.kind)
+        assertEquals(3, repository.library.pdfs["pdf-1"]?.pageCount)
+        repository.toggleFavorite(pdfNb.id)
+        assertEquals(true, repository.library.notebooks[pdfNb.id]?.favorite)
+        val copy = repository.duplicateNotebook(pdfNb.id)!!
+        assertEquals(3, copy.pageIds.size)
+        assertEquals(pdfNb.title + " copia", copy.title)
+        repository.duplicatePage(pdfNb.id, pdfNb.pageIds[1])
+        assertEquals(4, repository.library.notebooks[pdfNb.id]?.pageIds?.size)
+        repository.deletePage(pdfNb.id, pdfNb.pageIds[0])
+        assertEquals(3, repository.library.notebooks[pdfNb.id]?.pageIds?.size)
+        // Deleting the only page keeps one fresh page.
+        val single = repository.createNotebook("blank")
+        repository.deletePage(single.id, single.pageIds[0])
+        assertEquals(1, repository.library.notebooks[single.id]?.pageIds?.size)
+    }
+
+    @Test
+    fun studyTasksPersist() {
+        val storage = InMemoryStorage
+        storage.value = null
+        val tasks = TaskRepository(storage) { 5_000L }
+        val task = tasks.add("Repasar tema 3")!!
+        assertEquals(1, tasks.tasks.size)
+        tasks.toggle(task.id)
+        assertEquals(true, tasks.tasks[0].done)
+        val reloaded = TaskRepository(storage)
+        assertEquals(1, reloaded.tasks.size)
+        assertEquals(true, reloaded.tasks[0].done)
+        reloaded.remove(task.id)
+        assertEquals(0, reloaded.tasks.size)
     }
 
     @Test

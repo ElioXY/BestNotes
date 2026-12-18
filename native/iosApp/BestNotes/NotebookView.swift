@@ -1,28 +1,49 @@
 import SwiftUI
 import PencilKit
+import PhotosUI
+import UIKit
 
 struct NotebookView: View {
     @ObservedObject var store: LibraryStore
     let notebookId: String
+    @EnvironmentObject var appSettings: AppSettings
+    @StateObject private var audio = AudioManager()
+
     @State private var pageIndex = 0
     @State private var showRename = false
     @State private var titleDraft = ""
-    @State private var showPicker = false
+    @State private var showAi = false
+    @State private var showStudy = false
+    @State private var showSearch = false
+    @State private var showPages = false
+    @State private var showShare = false
+    @State private var showSticker = false
+    @State private var showCamera = false
+    @State private var showPhotoPicker = false
+    @State private var photoItem: PhotosPickerItem? = nil
+    @State private var pdfCache: [String: UIImage] = [:]
+    @State private var notice: String? = nil
 
     private var notebook: NotebookData? { store.library.notebooks[notebookId] }
-
     private var pages: [PageData] {
         (notebook?.pageIds ?? []).compactMap { store.library.pages[$0] }
+    }
+    private var page: PageData? {
+        pages.indices.contains(pageIndex) ? pages[pageIndex] : nil
     }
 
     var body: some View {
         ZStack {
             Color(hex: "#EFE8DA").ignoresSafeArea()
             VStack(spacing: 0) {
-                if let page = pages.indices.contains(pageIndex) ? pages[pageIndex] : nil {
-                    pageView(page)
+                if let page {
+                    pageNavBar(page)
+                    pageCanvas(page)
+                    recordingsBar(page)
+                    dock(page)
                 } else {
                     Text("Esta página no está disponible.")
+                        .foregroundColor(Color(hex: "#241C14"))
                 }
             }
         }
@@ -42,12 +63,25 @@ struct NotebookView: View {
                 }
                 Button {
                     if store.addPage(to: notebookId) != nil {
-                        pageIndex = max(0, store.library.notebooks[notebookId]?.pageIds.count ?? 1) - 1
+                        pageIndex = max(0, (store.library.notebooks[notebookId]?.pageIds.count ?? 1) - 1)
                     }
                 } label: {
                     Image(systemName: "plus")
                 }
                 .accessibilityLabel("Añadir página")
+            }
+        }
+        .onAppear {
+            clampPageIndex()
+        }
+        .onChange(of: pages.count) { newCount in
+            if pageIndex >= newCount { pageIndex = max(0, newCount - 1) }
+        }
+        .task(id: pdfTaskKey) {
+            guard let page, page.kind == "pdf", let pdfId = page.pdfId else { return }
+            let key = pdfKey(page)
+            if pdfCache[key] == nil, let image = PDFStore.shared.render(pdfId, page: page.pdfPage ?? 0, maxWidth: 1400) {
+                pdfCache[key] = image
             }
         }
         .alert("Renombrar cuaderno", isPresented: $showRename) {
@@ -57,50 +91,331 @@ struct NotebookView: View {
                 store.renameNotebook(notebookId, title: titleDraft)
             }
         }
+        .alert("BestNotes", isPresented: Binding(
+            get: { notice != nil || audio.errorMessage != nil },
+            set: { visible in
+                if !visible {
+                    notice = nil
+                    audio.errorMessage = nil
+                }
+            }
+        )) {
+            Button("Aceptar", role: .cancel) {
+                notice = nil
+                audio.errorMessage = nil
+            }
+        } message: {
+            Text(notice ?? audio.errorMessage ?? "")
+        }
+        .sheet(isPresented: $showAi) {
+            AIAssistantSheet(pageText: pageText(page), onInsert: { insertAiText($0) })
+                .environmentObject(appSettings)
+        }
+        .sheet(isPresented: $showSticker) {
+            StickerSheet { addSticker($0) }
+        }
+        .sheet(isPresented: $showStudy) {
+            StudyToolsSheet()
+        }
+        .sheet(isPresented: $showSearch) {
+            NotebookSearchSheet(pages: pages) { index in
+                pageIndex = min(max(0, index), max(0, pages.count - 1))
+            }
+        }
+        .sheet(isPresented: $showPages) {
+            PagesSheet(store: store, notebookId: notebookId, pageIndex: $pageIndex)
+        }
+        .sheet(isPresented: $showShare) {
+            NotebookShareSheet(title: notebook?.title ?? "Cuaderno", pages: pages)
+        }
+        .sheet(isPresented: $showCamera) {
+            CameraPicker { image in
+                addImage(image)
+            }
+        }
+        .photosPicker(isPresented: $showPhotoPicker, selection: $photoItem, matching: .images)
+        .onChange(of: photoItem) { item in
+            guard let item else { return }
+            Task {
+                let data = try? await item.loadTransferable(type: Data.self)
+                DispatchQueue.main.async {
+                    if let data, let image = UIImage(data: data) {
+                        addImage(image)
+                    } else {
+                        notice = "No se pudo abrir la imagen."
+                    }
+                    photoItem = nil
+                }
+            }
+        }
     }
 
-    @ViewBuilder
-    private func pageView(_ page: PageData) -> some View {
-        let landscape = page.orientation == "landscape"
-        let ratio: CGFloat = landscape ? 1754.0 / 1240.0 : 1240.0 / 1754.0
+    // MARK: - Page chrome
 
-        HStack(spacing: 8) {
+    private func pageNavBar(_ page: PageData) -> some View {
+        HStack(spacing: 10) {
             Button {
                 pageIndex = max(0, pageIndex - 1)
             } label: {
                 Image(systemName: "chevron.left")
+                    .font(.system(size: 17, weight: .semibold))
+                    .frame(width: 38, height: 34)
             }
             .disabled(pageIndex <= 0)
+            .foregroundColor(pageIndex <= 0 ? .secondary : Color(hex: "#274F91"))
+
             Text("Página \(pageIndex + 1) de \(pages.count)")
                 .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(Color(hex: "#241C14"))
+                .foregroundColor(Color(hex: "#241C14"))
+
             Button {
                 pageIndex = min(max(0, pages.count - 1), pageIndex + 1)
             } label: {
                 Image(systemName: "chevron.right")
+                    .font(.system(size: 17, weight: .semibold))
+                    .frame(width: 38, height: 34)
             }
             .disabled(pageIndex >= pages.count - 1)
-        }
-        .padding(.vertical, 8)
+            .foregroundColor(pageIndex >= pages.count - 1 ? .secondary : Color(hex: "#274F91"))
 
-        ZStack {
-            Color.white
-            PaperView(page: page)
-            PencilCanvasView(
-                pageId: page.id,
-                pencilData: page.pencilData,
-                onChange: { encoded in
-                    guard var current = store.library.pages[page.id] else { return }
-                    current.pencilData = encoded
-                    store.updatePage(current)
-                }
-            )
-            .id(page.id)
+            Spacer()
+
+            Button {
+                showPages = true
+            } label: {
+                Label("Papel", systemImage: "doc.on.doc")
+                    .font(.system(size: 12.5, weight: .semibold))
+                    .foregroundColor(Color(hex: "#274F91"))
+            }
+            .accessibilityLabel("Páginas y papel")
         }
-        .aspectRatio(ratio, contentMode: .fit)
-        .clipShape(RoundedRectangle(cornerRadius: 2))
-        .shadow(color: .black.opacity(0.18), radius: 8, y: 4)
-        .padding(10)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 4)
+        .background(Color(hex: "#EFE8DA"))
+    }
+
+    private func pageCanvas(_ page: PageData) -> some View {
+        let landscape = page.orientation == "landscape"
+        let ratio: CGFloat = landscape ? 1754.0 / 1240.0 : 1240.0 / 1754.0
+        return GeometryReader { geo in
+            ZStack {
+                Color(hex: "#EFE8DA")
+                ZStack {
+                    Color.white
+                    PaperView(page: page, pdfImage: pdfCache[pdfKey(page)])
+                    PencilCanvasView(
+                        pageId: page.id,
+                        pencilData: page.pencilData,
+                        onChange: { encoded, size in
+                            updatePage(page.id) { current in
+                                current.pencilData = encoded
+                                current.pencilWidth = Double(size.width)
+                                current.pencilHeight = Double(size.height)
+                            }
+                        }
+                    )
+                    .id(page.id)
+                }
+                .aspectRatio(ratio, contentMode: .fit)
+                .clipShape(RoundedRectangle(cornerRadius: 2))
+                .shadow(color: .black.opacity(0.18), radius: 8, y: 4)
+                .padding(10)
+                .frame(width: geo.size.width, height: geo.size.height)
+            }
+            .frame(width: geo.size.width, height: geo.size.height)
+        }
+    }
+
+    private func recordingsBar(_ page: PageData) -> some View {
+        let recs = page.recordings ?? []
+        return Group {
+            if audio.isRecording || !recs.isEmpty {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        if audio.isRecording {
+                            Text("● Grabando " + String(format: "%02d:%02d", audio.elapsed / 60, audio.elapsed % 60))
+                                .font(.system(size: 12, weight: .bold))
+                                .foregroundColor(.red)
+                                .padding(.horizontal, 6)
+                        }
+                        ForEach(recs) { rec in
+                            HStack(spacing: 4) {
+                                Button {
+                                    audio.togglePlayback(rec)
+                                } label: {
+                                    Image(systemName: audio.playingId == rec.id ? "stop.fill" : "play.fill")
+                                        .font(.system(size: 11, weight: .bold))
+                                        .frame(width: 28, height: 28)
+                                }
+                                Text("\(rec.title) · " + String(format: "%d:%02d", Int(rec.duration) / 60, Int(rec.duration) % 60))
+                                    .font(.system(size: 11.5, weight: .medium))
+                                    .foregroundColor(Color(hex: "#241C14"))
+                                Button {
+                                    if audio.playingId == rec.id { audio.stopPlayback() }
+                                    updatePage(page.id) { current in
+                                        current.recordings = (current.recordings ?? []).filter { $0.id != rec.id }
+                                    }
+                                } label: {
+                                    Image(systemName: "xmark")
+                                        .font(.system(size: 10, weight: .bold))
+                                        .frame(width: 24, height: 28)
+                                }
+                            }
+                            .padding(.horizontal, 4)
+                            .background(Color(hex: "#FFFDF9"))
+                            .clipShape(RoundedRectangle(cornerRadius: 14))
+                            .shadow(color: .black.opacity(0.08), radius: 2, y: 1)
+                        }
+                    }
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 5)
+                }
+                .background(Color(hex: "#E5DBC8"))
+            }
+        }
+    }
+
+    private func dock(_ page: PageData) -> some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 6) {
+                DockButton(icon: "sparkles", label: "IA", active: false) { showAi = true }
+                DockButton(icon: "timer", label: "Estudio", active: false) { showStudy = true }
+                DockButton(icon: "magnifyingglass", label: "Buscar", active: false) { showSearch = true }
+                DockButton(icon: "doc.on.doc", label: "Páginas", active: false) { showPages = true }
+                DockButton(icon: "square.and.arrow.up", label: "Compartir", active: false) { showShare = true }
+                DockButton(icon: "photo", label: "Imagen", active: false) { showPhotoPicker = true }
+                DockButton(icon: "camera", label: "Cámara", active: false) { showCamera = true }
+                DockButton(icon: "face.smiling", label: "Sticker", active: false) { showSticker = true }
+                DockButton(
+                    icon: audio.isRecording ? "stop.circle.fill" : "mic.circle",
+                    label: audio.isRecording ? "Detener" : "Grabar",
+                    active: audio.isRecording
+                ) {
+                    let number = (page.recordings?.count ?? 0) + 1
+                    audio.toggleRecording(title: "Grabación \(number)") { rec in
+                        updatePage(page.id) { current in
+                            current.recordings = (current.recordings ?? []) + [rec]
+                        }
+                    }
+                }
+            }
+            .padding(.horizontal, 8)
+            .padding(.vertical, 6)
+        }
+        .background(Color(hex: "#FFFDF9"))
+        .overlay(Divider(), alignment: .top)
+    }
+
+    // MARK: - Page helpers
+
+    private func pdfKey(_ page: PageData) -> String {
+        "\(page.pdfId ?? "")-\(page.pdfPage ?? 0)"
+    }
+
+    private var pdfTaskKey: String {
+        guard let page else { return "none" }
+        return "\(page.id)-\(page.kind)-\(page.pdfId ?? "")-\(page.pdfPage ?? 0)"
+    }
+
+    private func updatePage(_ id: String, _ change: (inout PageData) -> Void) {
+        guard var current = store.library.pages[id] else { return }
+        change(&current)
+        store.updatePage(current)
+    }
+
+    private func clampPageIndex() {
+        if pageIndex < 0 { pageIndex = 0 }
+        if pageIndex >= pages.count { pageIndex = max(0, pages.count - 1) }
+    }
+
+    private func pageText(_ target: PageData?) -> String {
+        guard let target else { return "" }
+        var parts = target.texts.map { $0.text }.filter { !$0.isEmpty }
+        if let typed = target.typed, !typed.isEmpty { parts.append(typed) }
+        return parts.joined(separator: "\n\n")
+    }
+
+    private func insertAiText(_ text: String) {
+        guard let page else { return }
+        let landscape = page.orientation == "landscape"
+        let pageWidth: Double = landscape ? 1754 : 1240
+        let item = TextItemData(
+            id: UUID().uuidString.lowercased(),
+            x: 136,
+            y: 220,
+            width: max(220, min(960, pageWidth - 220)),
+            text: text.trimmingCharacters(in: .whitespacesAndNewlines),
+            fontSize: 30,
+            color: "#241C14",
+            font: "hand"
+        )
+        updatePage(page.id) { $0.texts.append(item) }
+    }
+
+    private func addImage(_ image: UIImage) {
+        guard let page else { return }
+        guard let dataUrl = MediaUtils.compressImage(image, maxSide: 1600) else {
+            notice = "No se pudo procesar la imagen."
+            return
+        }
+        let landscape = page.orientation == "landscape"
+        let pageW: Double = landscape ? 1754 : 1240
+        let pageH: Double = landscape ? 1240 : 1754
+        let bw = max(1, Double(image.size.width))
+        let bh = max(1, Double(image.size.height))
+        let fraction = 0.62
+        let scale = min(pageW * fraction / bw, pageH * fraction / bh)
+        let w = max(60, bw * scale)
+        let h = max(60, bh * scale)
+        let item = ImageItemData(
+            id: UUID().uuidString.lowercased(),
+            x: (pageW - w) / 2,
+            y: (pageH - h) / 2,
+            width: w,
+            height: h,
+            src: dataUrl
+        )
+        updatePage(page.id) { $0.images.append(item) }
+    }
+
+    private func addSticker(_ emoji: String) {
+        guard let page else { return }
+        let landscape = page.orientation == "landscape"
+        let pageW: Double = landscape ? 1754 : 1240
+        let pageH: Double = landscape ? 1240 : 1754
+        let item = StickerItemData(
+            id: UUID().uuidString.lowercased(),
+            x: pageW / 2 - 55,
+            y: pageH / 2 - 55,
+            emoji: emoji,
+            size: 110
+        )
+        updatePage(page.id) { $0.stickers.append(item) }
+    }
+}
+
+private struct DockButton: View {
+    let icon: String
+    let label: String
+    let active: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            VStack(spacing: 3) {
+                Image(systemName: icon)
+                    .font(.system(size: 18, weight: .semibold))
+                    .frame(height: 22)
+                Text(label)
+                    .font(.system(size: 10, weight: .semibold))
+                    .lineLimit(1)
+            }
+            .foregroundColor(active ? .white : Color(hex: "#274F91"))
+            .frame(width: 62, height: 48)
+            .background(active ? Color(hex: "#2F6FED") : Color(hex: "#F1E9DA"))
+            .clipShape(RoundedRectangle(cornerRadius: 12))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(label)
     }
 }

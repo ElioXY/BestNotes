@@ -1,5 +1,8 @@
 package app.bestnotes.android.ui
 
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -21,16 +24,19 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.Brush
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.MenuBook
+import androidx.compose.material.icons.rounded.PictureAsPdf
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.StarBorder
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -60,22 +66,31 @@ fun LibraryScreen(
     onCreate: (String) -> Unit,
     onOpen: (String) -> Unit,
     onDelete: (String) -> Unit,
-    onToggleTheme: () -> Unit,
+    onToggleFavorite: (String) -> Unit,
+    onImportPdf: (Uri) -> Unit,
+    onOpenSettings: () -> Unit,
 ) {
-    val notebooks = remember(library) {
-        library.notebooks.values.sortedWith(
-            compareByDescending<Notebook> { it.lastOpenedAt }.thenByDescending { it.updatedAt },
-        )
+    var query by remember { mutableStateOf("") }
+    val notebooks = remember(library, query) {
+        library.notebooks.values
+            .filter { query.isBlank() || it.title.contains(query.trim(), ignoreCase = true) }
+            .sortedWith(
+                compareByDescending<Notebook> { it.favorite }
+                    .thenByDescending { it.lastOpenedAt }
+                    .thenByDescending { it.updatedAt },
+            )
     }
     val quickTemplates = remember { Templates.all.filter { it.quickStart } }
     var pendingDelete by remember { mutableStateOf<Notebook?>(null) }
+    val pdfPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) onImportPdf(uri)
+    }
 
     Box(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         Column(modifier = Modifier.fillMaxSize()) {
-            // Native GoodNotes-style blue header.
             Surface(color = GnBlueDeep, contentColor = Color.White) {
                 Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 12.dp),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Icon(Icons.Rounded.MenuBook, contentDescription = null, modifier = Modifier.size(24.dp))
@@ -83,13 +98,16 @@ fun LibraryScreen(
                     Column(modifier = Modifier.weight(1f)) {
                         Text("BestNotes", fontSize = 21.sp, fontWeight = FontWeight.Bold)
                         Text(
-                            "${notebooks.size} ${if (notebooks.size == 1) "cuaderno" else "cuadernos"}",
+                            "${library.notebooks.size} ${if (library.notebooks.size == 1) "cuaderno" else "cuadernos"}",
                             fontSize = 12.sp,
                             color = Color.White.copy(alpha = 0.78f),
                         )
                     }
-                    IconButton(onClick = onToggleTheme) {
-                        Icon(Icons.Rounded.Brush, contentDescription = "Cambiar tema", tint = Color.White)
+                    IconButton(onClick = { pdfPicker.launch(arrayOf("application/pdf")) }) {
+                        Icon(Icons.Rounded.PictureAsPdf, contentDescription = "Importar PDF", tint = Color.White)
+                    }
+                    IconButton(onClick = onOpenSettings) {
+                        Icon(Icons.Rounded.Settings, contentDescription = "Ajustes", tint = Color.White)
                     }
                 }
             }
@@ -99,9 +117,20 @@ fun LibraryScreen(
                 contentPadding = PaddingValues(bottom = 96.dp),
             ) {
                 item {
+                    OutlinedTextField(
+                        value = query,
+                        onValueChange = { query = it },
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
+                        placeholder = { Text("Buscar cuadernos") },
+                        leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
+                        singleLine = true,
+                        shape = RoundedCornerShape(14.dp),
+                    )
+                }
+                item {
                     Text(
                         "Empieza con una plantilla",
-                        modifier = Modifier.padding(start = 18.dp, end = 18.dp, top = 18.dp, bottom = 10.dp),
+                        modifier = Modifier.padding(start = 18.dp, end = 18.dp, bottom = 10.dp),
                         fontSize = 15.sp,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onBackground,
@@ -128,13 +157,7 @@ fun LibraryScreen(
                                             .background(coverBrush(template.cover)),
                                     )
                                     Spacer(Modifier.height(9.dp))
-                                    Text(
-                                        template.name,
-                                        fontSize = 14.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
+                                    Text(template.name, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     Text(
                                         template.tagline,
                                         fontSize = 11.sp,
@@ -152,12 +175,7 @@ fun LibraryScreen(
                         modifier = Modifier.fillMaxWidth().padding(start = 18.dp, end = 18.dp, top = 22.dp, bottom = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text(
-                            "Mis cuadernos",
-                            modifier = Modifier.weight(1f),
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.Bold,
-                        )
+                        Text("Mis cuadernos", modifier = Modifier.weight(1f), fontSize = 15.sp, fontWeight = FontWeight.Bold)
                         Text(
                             "Toca una plantilla para crear una nota",
                             fontSize = 11.sp,
@@ -178,9 +196,12 @@ fun LibraryScreen(
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                             Spacer(Modifier.height(10.dp))
-                            Text("Aún no hay cuadernos", fontWeight = FontWeight.Bold)
                             Text(
-                                "Usa el botón + para crear el primero.",
+                                if (query.isBlank()) "Aún no hay cuadernos" else "Sin resultados",
+                                fontWeight = FontWeight.Bold,
+                            )
+                            Text(
+                                if (query.isBlank()) "Usa una plantilla, el botón + o importa un PDF." else "Prueba con otro título.",
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 fontSize = 13.sp,
                             )
@@ -198,6 +219,7 @@ fun LibraryScreen(
                                     pageCount = nb.pageIds.count { it in library.pages },
                                     modifier = Modifier.weight(1f),
                                     onOpen = { onOpen(nb.id) },
+                                    onToggleFavorite = { onToggleFavorite(nb.id) },
                                     onDelete = { pendingDelete = nb },
                                 )
                             }
@@ -242,6 +264,7 @@ private fun NotebookCard(
     pageCount: Int,
     modifier: Modifier = Modifier,
     onOpen: () -> Unit,
+    onToggleFavorite: () -> Unit,
     onDelete: () -> Unit,
 ) {
     Column(modifier = modifier) {
@@ -254,15 +277,17 @@ private fun NotebookCard(
                 .background(coverBrush(notebook.cover))
                 .clickable { onOpen() },
         ) {
-            Box(
-                modifier = Modifier
-                    .align(Alignment.TopStart)
-                    .padding(12.dp)
-                    .width(42.dp)
-                    .height(5.dp)
-                    .clip(RoundedCornerShape(99.dp))
-                    .background(Color.White.copy(alpha = 0.35f)),
-            )
+            IconButton(
+                modifier = Modifier.align(Alignment.TopStart).size(38.dp),
+                onClick = onToggleFavorite,
+            ) {
+                Icon(
+                    if (notebook.favorite) Icons.Rounded.Star else Icons.Rounded.StarBorder,
+                    contentDescription = if (notebook.favorite) "Quitar de favoritos" else "Añadir a favoritos",
+                    tint = if (notebook.favorite) Color(0xFFFFD54F) else Color.White.copy(alpha = 0.9f),
+                    modifier = Modifier.size(20.dp),
+                )
+            }
             IconButton(
                 modifier = Modifier.align(Alignment.TopEnd).size(38.dp),
                 onClick = onDelete,
@@ -285,13 +310,7 @@ private fun NotebookCard(
             )
         }
         Spacer(Modifier.height(6.dp))
-        Text(
-            notebook.title,
-            fontWeight = FontWeight.SemiBold,
-            fontSize = 13.sp,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
+        Text(notebook.title, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         Text(
             "$pageCount ${if (pageCount == 1) "página" else "páginas"}",
             fontSize = 11.sp,

@@ -1,7 +1,8 @@
 import Foundation
 import SwiftUI
 
-/// Native library store. Keeps the same JSON shape as the shared Kotlin module.
+/// Native library store with the same JSON shape as the shared Kotlin module.
+/// Implements last-writer-wins merge with tombstones for cloud sync and backups.
 final class LibraryStore: ObservableObject {
     @Published var library = LibraryData()
     private let fileURL: URL
@@ -32,13 +33,14 @@ final class LibraryStore: ObservableObject {
 
     func sortedNotebooks() -> [NotebookData] {
         library.notebooks.values.sorted {
+            if $0.favorite != $1.favorite { return $0.favorite && !$1.favorite }
             if $0.lastOpenedAt != $1.lastOpenedAt { return $0.lastOpenedAt > $1.lastOpenedAt }
             return $0.updatedAt > $1.updatedAt
         }
     }
 
     @discardableResult
-    func createNotebook(templateId: String = "blank") -> NotebookData {
+    func createNotebook(templateId: String = "blank", title: String? = nil) -> NotebookData {
         let template = Templates.get(templateId)
         let stamp = now()
         let page = PageData(
@@ -52,7 +54,7 @@ final class LibraryStore: ObservableObject {
         )
         let notebook = NotebookData(
             id: UUID().uuidString.lowercased(),
-            title: template.title,
+            title: (title ?? "").nonEmpty ?? template.title,
             cover: template.cover,
             createdAt: stamp,
             updatedAt: stamp,
@@ -61,6 +63,43 @@ final class LibraryStore: ObservableObject {
         )
         library.pages[page.id] = page
         library.notebooks[notebook.id] = notebook
+        save()
+        return notebook
+    }
+
+    /// Creates a notebook with one page per imported PDF page.
+    @discardableResult
+    func importPdfNotebook(pdfId: String, name: String, size: Int64, pageCount: Int) -> NotebookData {
+        let stamp = now()
+        let count = max(1, pageCount)
+        var pages: [PageData] = []
+        for i in 0..<count {
+            let page = PageData(
+                id: UUID().uuidString.lowercased(),
+                kind: "pdf",
+                paper: "blank",
+                background: "white",
+                orientation: "portrait",
+                pdfId: pdfId,
+                pdfPage: i,
+                createdAt: stamp + Int64(i),
+                updatedAt: stamp + Int64(i)
+            )
+            library.pages[page.id] = page
+            pages.append(page)
+        }
+        let clean = name.replacingOccurrences(of: ".pdf", with: "", options: .caseInsensitive).trimmingCharacters(in: .whitespacesAndNewlines)
+        let notebook = NotebookData(
+            id: UUID().uuidString.lowercased(),
+            title: clean.nonEmpty ?? "Documento",
+            cover: CoverSpec(type: "solid", color: "#3B6FB6"),
+            createdAt: stamp,
+            updatedAt: stamp,
+            lastOpenedAt: stamp,
+            pageIds: pages.map { $0.id }
+        )
+        library.notebooks[notebook.id] = notebook
+        library.pdfs[pdfId] = PdfFileData(id: pdfId, name: name, size: size, pageCount: count, updatedAt: stamp)
         save()
         return notebook
     }
@@ -81,10 +120,47 @@ final class LibraryStore: ObservableObject {
         save()
     }
 
+    func toggleFavorite(_ id: String) {
+        guard var nb = library.notebooks[id] else { return }
+        nb.favorite.toggle()
+        nb.updatedAt = now()
+        library.notebooks[id] = nb
+        save()
+    }
+
     func deleteNotebook(_ id: String) {
         guard let nb = library.notebooks.removeValue(forKey: id) else { return }
-        for pageId in nb.pageIds { library.pages.removeValue(forKey: pageId) }
+        let stamp = now()
+        for pageId in nb.pageIds {
+            library.pages.removeValue(forKey: pageId)
+            library.deleted.pages[pageId] = stamp
+        }
+        library.deleted.notebooks[id] = stamp
         save()
+    }
+
+    @discardableResult
+    func duplicateNotebook(_ id: String) -> NotebookData? {
+        guard let nb = library.notebooks[id] else { return nil }
+        let stamp = now()
+        let copies = nb.pageIds.compactMap { library.pages[$0] }.map { page -> PageData in
+            var copy = page
+            copy.id = UUID().uuidString.lowercased()
+            copy.createdAt = stamp
+            copy.updatedAt = stamp
+            return copy
+        }
+        var copy = nb
+        copy.id = UUID().uuidString.lowercased()
+        copy.title = "\(nb.title) copia"
+        copy.createdAt = stamp
+        copy.updatedAt = stamp
+        copy.lastOpenedAt = stamp
+        copy.pageIds = copies.map { $0.id }
+        for page in copies { library.pages[page.id] = page }
+        library.notebooks[copy.id] = copy
+        save()
+        return copy
     }
 
     @discardableResult
@@ -108,6 +184,38 @@ final class LibraryStore: ObservableObject {
         return page
     }
 
+    func deletePage(notebookId: String, pageId: String) {
+        guard var nb = library.notebooks[notebookId], let index = nb.pageIds.firstIndex(of: pageId) else { return }
+        let stamp = now()
+        nb.pageIds.remove(at: index)
+        library.pages.removeValue(forKey: pageId)
+        library.deleted.pages[pageId] = stamp
+        if nb.pageIds.isEmpty {
+            let fresh = PageData(id: UUID().uuidString.lowercased(), createdAt: stamp, updatedAt: stamp)
+            library.pages[fresh.id] = fresh
+            nb.pageIds.append(fresh.id)
+        }
+        nb.updatedAt = stamp
+        library.notebooks[notebookId] = nb
+        save()
+    }
+
+    @discardableResult
+    func duplicatePage(notebookId: String, pageId: String) -> PageData? {
+        guard var nb = library.notebooks[notebookId], let page = library.pages[pageId], let index = nb.pageIds.firstIndex(of: pageId) else { return nil }
+        let stamp = now()
+        var copy = page
+        copy.id = UUID().uuidString.lowercased()
+        copy.createdAt = stamp
+        copy.updatedAt = stamp
+        library.pages[copy.id] = copy
+        nb.pageIds.insert(copy.id, at: index + 1)
+        nb.updatedAt = stamp
+        library.notebooks[notebookId] = nb
+        save()
+        return copy
+    }
+
     func updatePage(_ page: PageData) {
         guard library.pages[page.id] != nil else { return }
         var clean = page
@@ -118,6 +226,100 @@ final class LibraryStore: ObservableObject {
             library.notebooks[owner.id] = owner
         }
         save()
+    }
+
+    /// Merge remote rows (sync pull or backup restore) using last-writer-wins and tombstones.
+    @discardableResult
+    func applyRemote(_ remote: LibraryData) -> Int {
+        var pulled = 0
+        let deleted = mergeDeleted(library.deleted, remote.deleted)
+        let tomb = deleted
+
+        func merge<T>(_ local: [String: T], _ incoming: [String: T], _ tombstones: [String: Int64], _ updated: (T) -> Int64) -> [String: T] {
+            var out = local
+            for (id, ts) in tombstones {
+                if let row = out[id], ts >= updated(row) {
+                    out.removeValue(forKey: id)
+                    pulled += 1
+                }
+            }
+            for (id, row) in incoming {
+                let ts = updated(row)
+                if let death = tombstones[id], death >= ts { continue }
+                if let existing = out[id], updated(existing) >= ts { continue }
+                out[id] = row
+                pulled += 1
+            }
+            return out
+        }
+
+        library.notebooks = merge(library.notebooks, remote.notebooks, tomb.notebooks) { $0.updatedAt }
+        library.pages = merge(library.pages, remote.pages, tomb.pages) { $0.updatedAt }
+        library.folders = merge(library.folders, remote.folders, tomb.folders) { $0.updatedAt }
+        library.pdfs = merge(library.pdfs, remote.pdfs, tomb.pdfs) { $0.updatedAt }
+        library.deleted = deleted
+        save()
+        return pulled
+    }
+
+    private func mergeDeleted(_ a: TombstonesData, _ b: TombstonesData) -> TombstonesData {
+        func mergeMaps(_ x: [String: Int64], _ y: [String: Int64]) -> [String: Int64] {
+            var out = x
+            for (id, ts) in y {
+                if let old = out[id], old >= ts { continue }
+                out[id] = ts
+            }
+            return out
+        }
+        return TombstonesData(
+            notebooks: mergeMaps(a.notebooks, b.notebooks),
+            pages: mergeMaps(a.pages, b.pages),
+            folders: mergeMaps(a.folders, b.folders),
+            pdfs: mergeMaps(a.pdfs, b.pdfs)
+        )
+    }
+
+    func replaceLibrary(_ next: LibraryData) {
+        library = next
+        save()
+    }
+}
+
+struct BackupPayload: Codable {
+    var version: Int = 1
+    var exportedAt: Int64 = 0
+    var library: LibraryData
+    var blobs: [String: String] = [:]
+}
+
+extension LibraryStore {
+    func exportBackupData() -> Data? {
+        var blobs: [String: String] = [:]
+        for id in library.pdfs.keys {
+            if let data = PDFStore.shared.data(for: id) {
+                blobs[id] = data.base64EncodedString()
+            }
+        }
+        let payload = BackupPayload(exportedAt: Int64(Date().timeIntervalSince1970 * 1000), library: library, blobs: blobs)
+        return try? JSONEncoder().encode(payload)
+    }
+
+    @discardableResult
+    func importBackupData(_ data: Data) throws -> Int {
+        let payload = try JSONDecoder().decode(BackupPayload.self, from: data)
+        for (id, b64) in payload.blobs {
+            if let bytes = Data(base64Encoded: b64) {
+                _ = PDFStore.shared.save(data: bytes, id: id)
+            }
+        }
+        return applyRemote(payload.library)
+    }
+}
+
+extension String {
+    var nonEmpty: String? {
+        let clean = trimmingCharacters(in: .whitespacesAndNewlines)
+        return clean.isEmpty ? nil : clean
     }
 }
 

@@ -6,6 +6,7 @@ import app.bestnotes.shared.model.Notebook
 import app.bestnotes.shared.model.PaperColor
 import app.bestnotes.shared.model.PaperStyle
 import app.bestnotes.shared.model.Page
+import app.bestnotes.shared.model.PdfFile
 import app.bestnotes.shared.model.Templates
 import app.bestnotes.shared.model.Tombstones
 import app.bestnotes.shared.model.newId
@@ -136,15 +137,109 @@ class LibraryRepository(
         val nb = library.notebooks[notebookId] ?: return
         if (pageId !in nb.pageIds) return
         val now = clock()
+        var pageIds = nb.pageIds - pageId
+        var pages = library.pages - pageId
+        // A notebook always keeps at least one page.
+        if (pageIds.isEmpty()) {
+            val fresh = Page(id = newId(), createdAt = now, updatedAt = now)
+            pageIds = listOf(fresh.id)
+            pages = pages + (fresh.id to fresh)
+        }
         val deleted = library.deleted
         persist(
             library.copy(
-                notebooks = library.notebooks + (notebookId to nb.copy(pageIds = nb.pageIds - pageId, updatedAt = now)),
-                pages = library.pages - pageId,
+                notebooks = library.notebooks + (notebookId to nb.copy(pageIds = pageIds, updatedAt = now)),
+                pages = pages,
                 deleted = deleted.copy(pages = deleted.pages + (pageId to now)),
             ),
         )
     }
+
+    fun toggleFavorite(id: String) {
+        val nb = library.notebooks[id] ?: return
+        persist(library.copy(notebooks = library.notebooks + (id to nb.copy(favorite = !nb.favorite, updatedAt = clock()))))
+    }
+
+    fun duplicateNotebook(id: String): Notebook? {
+        val nb = library.notebooks[id] ?: return null
+        val now = clock()
+        val copies = nb.pageIds.mapNotNull { library.pages[it] }.map { page ->
+            page.copy(id = newId(), pencilData = page.pencilData, createdAt = now, updatedAt = now)
+        }
+        val copy = nb.copy(
+            id = newId(),
+            title = "${nb.title} copia",
+            createdAt = now,
+            updatedAt = now,
+            lastOpenedAt = now,
+            pageIds = copies.map { it.id },
+        )
+        persist(
+            library.copy(
+                notebooks = library.notebooks + (copy.id to copy),
+                pages = library.pages + copies.associateBy { it.id },
+            ),
+        )
+        return copy
+    }
+
+    fun duplicatePage(notebookId: String, pageId: String): Page? {
+        val nb = library.notebooks[notebookId] ?: return null
+        val page = library.pages[pageId] ?: return null
+        val now = clock()
+        val copy = page.copy(id = newId(), createdAt = now, updatedAt = now)
+        val idx = nb.pageIds.indexOf(pageId)
+        val ids = nb.pageIds.toMutableList().also { if (idx >= 0) it.add(idx + 1, copy.id) else it.add(copy.id) }
+        persist(
+            library.copy(
+                notebooks = library.notebooks + (notebookId to nb.copy(pageIds = ids, updatedAt = now)),
+                pages = library.pages + (copy.id to copy),
+            ),
+        )
+        return copy
+    }
+
+    /** Creates a notebook whose pages render a PDF stored by the platform. */
+    fun importPdfNotebook(pdfId: String, name: String, size: Long, pageCount: Int): Notebook {
+        val now = clock()
+        val count = pageCount.coerceAtLeast(1)
+        val pages = (0 until count).map { i ->
+            Page(
+                id = newId(),
+                kind = "pdf",
+                paper = PaperStyle.BLANK,
+                background = PaperColor.WHITE,
+                pdfId = pdfId,
+                pdfPage = i,
+                createdAt = now + i,
+                updatedAt = now + i,
+            )
+        }
+        val cleanName = name.trim().removeSuffix(".pdf").trim().ifEmpty { "Documento" }
+        val notebook = Notebook(
+            id = newId(),
+            title = cleanName,
+            cover = app.bestnotes.shared.model.CoverStyle.Solid("#3B6FB6"),
+            createdAt = now,
+            updatedAt = now,
+            lastOpenedAt = now,
+            pageIds = pages.map { it.id },
+        )
+        val pdf = PdfFile(id = pdfId, name = name, size = size, pageCount = count, updatedAt = now)
+        persist(
+            library.copy(
+                notebooks = library.notebooks + (notebook.id to notebook),
+                pages = library.pages + pages.associateBy { it.id },
+                pdfs = library.pdfs + (pdfId to pdf),
+            ),
+        )
+        return notebook
+    }
+
+    fun deleteNotebookEverywhere(id: String) = deleteNotebook(id)
+
+    /** Replaces the catalog with a backup or remote snapshot (LWW merge). */
+    fun importLibrary(remote: Library): Int = applyRemote(remote)
 
     /**
      * Merge remote rows using last-writer-wins by `updatedAt` and remove rows

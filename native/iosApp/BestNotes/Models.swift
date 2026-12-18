@@ -6,6 +6,12 @@ struct CoverSpec: Codable, Hashable {
     var from: String?
     var to: String?
     var pattern: String?
+    var src: String?
+}
+
+struct PdfOutlineEntryData: Codable, Hashable {
+    var title: String
+    var page: Int
 }
 
 struct NotebookData: Codable, Identifiable, Hashable {
@@ -18,6 +24,38 @@ struct NotebookData: Codable, Identifiable, Hashable {
     var updatedAt: Int64 = 0
     var lastOpenedAt: Int64 = 0
     var pageIds: [String] = []
+    var pdfOutline: [PdfOutlineEntryData]? = nil
+
+    init(id: String, title: String, cover: CoverSpec, favorite: Bool = false, folderId: String? = nil, createdAt: Int64 = 0, updatedAt: Int64 = 0, lastOpenedAt: Int64 = 0, pageIds: [String] = [], pdfOutline: [PdfOutlineEntryData]? = nil) {
+        self.id = id
+        self.title = title
+        self.cover = cover
+        self.favorite = favorite
+        self.folderId = folderId
+        self.createdAt = createdAt
+        self.updatedAt = updatedAt
+        self.lastOpenedAt = lastOpenedAt
+        self.pageIds = pageIds
+        self.pdfOutline = pdfOutline
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case id, title, cover, favorite, folderId, createdAt, updatedAt, lastOpenedAt, pageIds, pdfOutline
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(String.self, forKey: .id)
+        title = try c.decodeIfPresent(String.self, forKey: .title) ?? "Cuaderno"
+        cover = try c.decodeIfPresent(CoverSpec.self, forKey: .cover) ?? CoverSpec(type: "solid", color: "#F2C94C")
+        favorite = try c.decodeIfPresent(Bool.self, forKey: .favorite) ?? false
+        folderId = try c.decodeIfPresent(String.self, forKey: .folderId)
+        createdAt = try c.decodeIfPresent(Int64.self, forKey: .createdAt) ?? 0
+        updatedAt = try c.decodeIfPresent(Int64.self, forKey: .updatedAt) ?? 0
+        lastOpenedAt = try c.decodeIfPresent(Int64.self, forKey: .lastOpenedAt) ?? 0
+        pageIds = try c.decodeIfPresent([String].self, forKey: .pageIds) ?? []
+        pdfOutline = try c.decodeIfPresent([PdfOutlineEntryData].self, forKey: .pdfOutline)
+    }
 }
 
 struct TextItemData: Codable, Identifiable, Hashable {
@@ -29,6 +67,34 @@ struct TextItemData: Codable, Identifiable, Hashable {
     var fontSize: Double
     var color: String
     var font: String = "hand"
+    var bold: Bool? = nil
+    var italic: Bool? = nil
+}
+
+struct ImageItemData: Codable, Identifiable, Hashable {
+    var id: String
+    var x: Double
+    var y: Double
+    var width: Double
+    var height: Double
+    var src: String
+    var audio: String? = nil
+}
+
+struct StickerItemData: Codable, Identifiable, Hashable {
+    var id: String
+    var x: Double
+    var y: Double
+    var emoji: String
+    var size: Double
+}
+
+struct AudioRecordingData: Codable, Identifiable, Hashable {
+    var id: String
+    var title: String
+    var dataUrl: String
+    var duration: Double
+    var createdAt: Int64
 }
 
 struct PageData: Codable, Identifiable, Hashable {
@@ -38,15 +104,134 @@ struct PageData: Codable, Identifiable, Hashable {
     var background: String = "white"
     var orientation: String = "portrait"
     var texts: [TextItemData] = []
+    var images: [ImageItemData] = []
+    var stickers: [StickerItemData] = []
+    var recordings: [AudioRecordingData]? = nil
+    var typed: String? = nil
+    var pdfId: String? = nil
+    var pdfPage: Int? = nil
+    var rotation: Int? = nil
     var createdAt: Int64 = 0
     var updatedAt: Int64 = 0
     /// PencilKit vector drawing encoded as base64 (`PKDrawing.dataRepresentation()`).
     var pencilData: String? = nil
+    /// Canvas size in points used when the drawing was recorded (for PDF export scaling).
+    var pencilWidth: Double? = nil
+    var pencilHeight: Double? = nil
+
+    init(id: String, kind: String = "note", paper: String = "ruled", background: String = "white", orientation: String = "portrait", texts: [TextItemData] = [], images: [ImageItemData] = [], stickers: [StickerItemData] = [], recordings: [AudioRecordingData]? = nil, typed: String? = nil, pdfId: String? = nil, pdfPage: Int? = nil, rotation: Int? = nil, createdAt: Int64 = 0, updatedAt: Int64 = 0, pencilData: String? = nil, pencilWidth: Double? = nil, pencilHeight: Double? = nil) {
+        self.id = id
+        self.kind = kind
+        self.paper = paper
+        self.background = background
+        self.orientation = orientation
+        self.texts = texts
+        self.images = images
+        self.stickers = stickers
+        self.recordings = recordings
+        self.typed = typed
+        self.pdfId = pdfId
+        self.pdfPage = pdfPage
+        self.rotation = rotation
+        self.createdAt = createdAt
+        self.updatedAt = updatedAt
+        self.pencilData = pencilData
+        self.pencilWidth = pencilWidth
+        self.pencilHeight = pencilHeight
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case id, kind, paper, background, orientation, texts, images, stickers, recordings, typed, pdfId, pdfPage, rotation, createdAt, updatedAt, pencilData, pencilWidth, pencilHeight
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(String.self, forKey: .id)
+        kind = try c.decodeIfPresent(String.self, forKey: .kind) ?? "note"
+        paper = try c.decodeIfPresent(String.self, forKey: .paper) ?? "ruled"
+        background = try c.decodeIfPresent(String.self, forKey: .background) ?? "white"
+        orientation = try c.decodeIfPresent(String.self, forKey: .orientation) ?? "portrait"
+        texts = try c.decodeIfPresent([TextItemData].self, forKey: .texts) ?? []
+        images = try c.decodeIfPresent([ImageItemData].self, forKey: .images) ?? []
+        stickers = try c.decodeIfPresent([StickerItemData].self, forKey: .stickers) ?? []
+        recordings = try c.decodeIfPresent([AudioRecordingData].self, forKey: .recordings)
+        typed = try c.decodeIfPresent(String.self, forKey: .typed)
+        pdfId = try c.decodeIfPresent(String.self, forKey: .pdfId)
+        pdfPage = try c.decodeIfPresent(Int.self, forKey: .pdfPage)
+        rotation = try c.decodeIfPresent(Int.self, forKey: .rotation)
+        createdAt = try c.decodeIfPresent(Int64.self, forKey: .createdAt) ?? 0
+        updatedAt = try c.decodeIfPresent(Int64.self, forKey: .updatedAt) ?? 0
+        pencilData = try c.decodeIfPresent(String.self, forKey: .pencilData)
+        pencilWidth = try c.decodeIfPresent(Double.self, forKey: .pencilWidth)
+        pencilHeight = try c.decodeIfPresent(Double.self, forKey: .pencilHeight)
+    }
+}
+
+struct FolderData: Codable, Identifiable, Hashable {
+    var id: String
+    var name: String
+    var parentId: String? = nil
+    var createdAt: Int64 = 0
+    var updatedAt: Int64 = 0
+}
+
+struct PdfFileData: Codable, Identifiable, Hashable {
+    var id: String
+    var name: String
+    var size: Int64
+    var pageCount: Int
+    var updatedAt: Int64 = 0
+}
+
+struct TombstonesData: Codable, Hashable {
+    var notebooks: [String: Int64] = [:]
+    var pages: [String: Int64] = [:]
+    var folders: [String: Int64] = [:]
+    var pdfs: [String: Int64] = [:]
+
+    init(notebooks: [String: Int64] = [:], pages: [String: Int64] = [:], folders: [String: Int64] = [:], pdfs: [String: Int64] = [:]) {
+        self.notebooks = notebooks
+        self.pages = pages
+        self.folders = folders
+        self.pdfs = pdfs
+    }
+
+    enum CodingKeys: String, CodingKey { case notebooks, pages, folders, pdfs }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        notebooks = try c.decodeIfPresent([String: Int64].self, forKey: .notebooks) ?? [:]
+        pages = try c.decodeIfPresent([String: Int64].self, forKey: .pages) ?? [:]
+        folders = try c.decodeIfPresent([String: Int64].self, forKey: .folders) ?? [:]
+        pdfs = try c.decodeIfPresent([String: Int64].self, forKey: .pdfs) ?? [:]
+    }
 }
 
 struct LibraryData: Codable {
     var notebooks: [String: NotebookData] = [:]
     var pages: [String: PageData] = [:]
+    var folders: [String: FolderData] = [:]
+    var pdfs: [String: PdfFileData] = [:]
+    var deleted: TombstonesData = TombstonesData()
+
+    init(notebooks: [String: NotebookData] = [:], pages: [String: PageData] = [:], folders: [String: FolderData] = [:], pdfs: [String: PdfFileData] = [:], deleted: TombstonesData = TombstonesData()) {
+        self.notebooks = notebooks
+        self.pages = pages
+        self.folders = folders
+        self.pdfs = pdfs
+        self.deleted = deleted
+    }
+
+    enum CodingKeys: String, CodingKey { case notebooks, pages, folders, pdfs, deleted }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        notebooks = try c.decodeIfPresent([String: NotebookData].self, forKey: .notebooks) ?? [:]
+        pages = try c.decodeIfPresent([String: PageData].self, forKey: .pages) ?? [:]
+        folders = try c.decodeIfPresent([String: FolderData].self, forKey: .folders) ?? [:]
+        pdfs = try c.decodeIfPresent([String: PdfFileData].self, forKey: .pdfs) ?? [:]
+        deleted = try c.decodeIfPresent(TombstonesData.self, forKey: .deleted) ?? TombstonesData()
+    }
 }
 
 struct StudentTemplate: Identifiable {
@@ -127,5 +312,54 @@ enum Templates {
         default:
             return []
         }
+    }
+}
+
+// MARK: - Settings
+
+struct AISettingsData: Codable, Equatable {
+    var provider: String = "openai"
+    var apiKey: String = ""
+    var model: String = "gpt-4o-mini"
+    var baseUrl: String = ""
+    var systemPrompt: String = ""
+    var language: String = "es"
+}
+
+struct SyncSettingsData: Codable, Equatable {
+    var enabled: Bool = false
+    var serverUrl: String = ""
+    var email: String = ""
+    var sessionToken: String = ""
+    var deviceId: String = ""
+    var deviceName: String = "Este dispositivo"
+    var lastSyncedAt: Int64 = 0
+    var autoSync: Bool = true
+}
+
+struct SettingsData: Codable, Equatable {
+    var theme: String = "system"
+    var paper: String = "ruled"
+    var background: String = "white"
+    var showPageNumbers: Bool = true
+    var shapeRecognition: Bool = true
+    var palmRejection: Bool = true
+    var ai: AISettingsData = AISettingsData()
+    var sync: SyncSettingsData = SyncSettingsData()
+
+    init() {}
+
+    enum CodingKeys: String, CodingKey { case theme, paper, background, showPageNumbers, shapeRecognition, palmRejection, ai, sync }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        theme = try c.decodeIfPresent(String.self, forKey: .theme) ?? "system"
+        paper = try c.decodeIfPresent(String.self, forKey: .paper) ?? "ruled"
+        background = try c.decodeIfPresent(String.self, forKey: .background) ?? "white"
+        showPageNumbers = try c.decodeIfPresent(Bool.self, forKey: .showPageNumbers) ?? true
+        shapeRecognition = try c.decodeIfPresent(Bool.self, forKey: .shapeRecognition) ?? true
+        palmRejection = try c.decodeIfPresent(Bool.self, forKey: .palmRejection) ?? true
+        ai = try c.decodeIfPresent(AISettingsData.self, forKey: .ai) ?? AISettingsData()
+        sync = try c.decodeIfPresent(SyncSettingsData.self, forKey: .sync) ?? SyncSettingsData()
     }
 }

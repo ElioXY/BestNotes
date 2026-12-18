@@ -7,7 +7,7 @@ import UIKit
 struct PencilCanvasView: UIViewRepresentable {
     let pageId: String
     let pencilData: String?
-    let onChange: (String) -> Void
+    let onChange: (String, CGSize) -> Void
 
     func makeCoordinator() -> Coordinator {
         Coordinator(self)
@@ -23,6 +23,7 @@ struct PencilCanvasView: UIViewRepresentable {
         canvas.maximumZoomScale = 3.0
         canvas.bouncesZoom = true
         canvas.alwaysBounceVertical = false
+        canvas.contentMode = .redraw
         if let encoded = pencilData, let data = Data(base64Encoded: encoded), let drawing = try? PKDrawing(data: data) {
             canvas.drawing = drawing
         }
@@ -54,10 +55,9 @@ struct PencilCanvasView: UIViewRepresentable {
         func canvasViewDrawingDidChange(_ canvasView: PKCanvasView) {
             guard !isUpdating else { return }
             let encoded = canvasView.drawing.dataRepresentation().base64EncodedString()
-            let pageId = parent.pageId
+            let size = canvasView.bounds.size
             DispatchQueue.main.async {
-                self.parent.onChange(encoded)
-                _ = pageId
+                self.parent.onChange(encoded, size)
             }
         }
 

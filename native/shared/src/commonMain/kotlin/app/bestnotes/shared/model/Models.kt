@@ -256,6 +256,16 @@ data class PdfFile(
 )
 
 @Serializable
+data class StudyTask(
+    val id: String,
+    val title: String,
+    val dueAt: Long? = null,
+    val done: Boolean = false,
+    val createdAt: Long = 0L,
+    val doneAt: Long? = null,
+)
+
+@Serializable
 data class Tombstones(
     val notebooks: Map<String, Long> = emptyMap(),
     val pages: Map<String, Long> = emptyMap(),

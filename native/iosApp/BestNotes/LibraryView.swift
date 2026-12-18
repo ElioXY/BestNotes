@@ -1,7 +1,9 @@
 import SwiftUI
+import UniformTypeIdentifiers
 
 struct RootView: View {
     @StateObject private var store = LibraryStore()
+    @StateObject private var appSettings = AppSettings()
     @State private var path = NavigationPath()
 
     var body: some View {
@@ -11,14 +13,28 @@ struct RootView: View {
                     NotebookView(store: store, notebookId: notebookId)
                 }
         }
+        .environmentObject(appSettings)
+        .preferredColorScheme(appSettings.preferredScheme)
     }
 }
 
 struct LibraryView: View {
     @ObservedObject var store: LibraryStore
     @Binding var path: NavigationPath
+    @EnvironmentObject var appSettings: AppSettings
+    @State private var query = ""
+    @State private var showSettings = false
+    @State private var showPdfImporter = false
+    @State private var message: String? = nil
 
     private let columns = [GridItem(.flexible(), spacing: 14), GridItem(.flexible(), spacing: 14)]
+
+    private var notebooks: [NotebookData] {
+        let all = store.sortedNotebooks()
+        let q = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        if q.isEmpty { return all }
+        return all.filter { $0.title.localizedCaseInsensitiveContains(q) }
+    }
 
     var body: some View {
         ZStack(alignment: .bottomTrailing) {
@@ -27,11 +43,32 @@ struct LibraryView: View {
                 header
                 ScrollView {
                     VStack(alignment: .leading, spacing: 16) {
+                        HStack(spacing: 8) {
+                            Image(systemName: "magnifyingglass")
+                                .foregroundColor(Color(hex: "#6F6253"))
+                            TextField("Buscar cuadernos", text: $query)
+                                .textInputAutocapitalization(.never)
+                                .autocorrectionDisabled()
+                            if !query.isEmpty {
+                                Button {
+                                    query = ""
+                                } label: {
+                                    Image(systemName: "xmark.circle.fill")
+                                        .foregroundColor(Color(hex: "#6F6253"))
+                                }
+                            }
+                        }
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 10)
+                        .background(Color(hex: "#FFFDF9"))
+                        .clipShape(RoundedRectangle(cornerRadius: 14))
+                        .padding(.horizontal, 14)
+                        .padding(.top, 12)
+
                         Text("Empieza con una plantilla")
                             .font(.system(size: 16, weight: .bold))
-                            .foregroundStyle(Color(hex: "#241C14"))
+                            .foregroundColor(Color(hex: "#241C14"))
                             .padding(.horizontal, 18)
-                            .padding(.top, 16)
 
                         ScrollView(.horizontal, showsIndicators: false) {
                             HStack(spacing: 10) {
@@ -46,11 +83,11 @@ struct LibraryView: View {
                                                 .frame(height: 56)
                                             Text(template.name)
                                                 .font(.system(size: 14, weight: .bold))
-                                                .foregroundStyle(Color(hex: "#241C14"))
+                                                .foregroundColor(Color(hex: "#241C14"))
                                                 .lineLimit(1)
                                             Text(template.tagline)
                                                 .font(.system(size: 11))
-                                                .foregroundStyle(Color(hex: "#6F6253"))
+                                                .foregroundColor(Color(hex: "#6F6253"))
                                                 .lineLimit(2, reservesSpace: true)
                                         }
                                         .padding(12)
@@ -67,27 +104,27 @@ struct LibraryView: View {
 
                         Text("Mis cuadernos")
                             .font(.system(size: 16, weight: .bold))
-                            .foregroundStyle(Color(hex: "#241C14"))
+                            .foregroundColor(Color(hex: "#241C14"))
                             .padding(.horizontal, 18)
 
-                        let notebooks = store.sortedNotebooks()
-                        if notebooks.isEmpty {
+                        let list = notebooks
+                        if list.isEmpty {
                             VStack(spacing: 8) {
                                 Image(systemName: "book.closed")
                                     .font(.system(size: 40))
-                                    .foregroundStyle(.secondary)
-                                Text("Aún no hay cuadernos")
+                                    .foregroundColor(.secondary)
+                                Text(query.isEmpty ? "Aún no hay cuadernos" : "Sin resultados")
                                     .font(.headline)
-                                Text("Toca una plantilla o el botón + para crear el primero.")
+                                Text(query.isEmpty ? "Toca una plantilla, el botón + o importa un PDF." : "Prueba con otro título.")
                                     .font(.subheadline)
-                                    .foregroundStyle(.secondary)
+                                    .foregroundColor(.secondary)
                                     .multilineTextAlignment(.center)
                             }
                             .frame(maxWidth: .infinity)
                             .padding(36)
                         } else {
                             LazyVGrid(columns: columns, spacing: 16) {
-                                ForEach(notebooks) { nb in
+                                ForEach(list) { nb in
                                     Button {
                                         store.openNotebook(nb.id)
                                         path.append(nb.id)
@@ -96,6 +133,18 @@ struct LibraryView: View {
                                     }
                                     .buttonStyle(.plain)
                                     .contextMenu {
+                                        Button {
+                                            store.toggleFavorite(nb.id)
+                                        } label: {
+                                            Label(nb.favorite ? "Quitar de favoritos" : "Añadir a favoritos", systemImage: nb.favorite ? "star.slash" : "star")
+                                        }
+                                        Button {
+                                            if let copy = store.duplicateNotebook(nb.id) {
+                                                path.append(copy.id)
+                                            }
+                                        } label: {
+                                            Label("Duplicar", systemImage: "doc.on.doc")
+                                        }
                                         Button(role: .destructive) {
                                             store.deleteNotebook(nb.id)
                                         } label: {
@@ -117,7 +166,7 @@ struct LibraryView: View {
             } label: {
                 Image(systemName: "plus")
                     .font(.system(size: 22, weight: .semibold))
-                    .foregroundStyle(.white)
+                    .foregroundColor(.white)
                     .frame(width: 56, height: 56)
                     .background(Color(hex: "#2F6FED"))
                     .clipShape(Circle())
@@ -127,6 +176,18 @@ struct LibraryView: View {
             .padding(20)
         }
         .toolbar(.hidden, for: .navigationBar)
+        .sheet(isPresented: $showSettings) {
+            SettingsView(store: store)
+                .environmentObject(appSettings)
+        }
+        .fileImporter(isPresented: $showPdfImporter, allowedContentTypes: [.pdf]) { result in
+            handlePdfImport(result)
+        }
+        .alert("BestNotes", isPresented: Binding(get: { message != nil }, set: { if !$0 { message = nil } })) {
+            Button("Aceptar", role: .cancel) { message = nil }
+        } message: {
+            Text(message ?? "")
+        }
     }
 
     private var header: some View {
@@ -141,10 +202,28 @@ struct LibraryView: View {
                     .opacity(0.78)
             }
             Spacer()
+            Button {
+                showPdfImporter = true
+            } label: {
+                Image(systemName: "doc.badge.plus")
+                    .font(.system(size: 19, weight: .semibold))
+                    .foregroundColor(.white)
+                    .frame(width: 38, height: 38)
+            }
+            .accessibilityLabel("Importar PDF")
+            Button {
+                showSettings = true
+            } label: {
+                Image(systemName: "gearshape")
+                    .font(.system(size: 19, weight: .semibold))
+                    .foregroundColor(.white)
+                    .frame(width: 38, height: 38)
+            }
+            .accessibilityLabel("Ajustes")
         }
-        .foregroundStyle(.white)
-        .padding(.horizontal, 18)
-        .padding(.vertical, 12)
+        .foregroundColor(.white)
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
         .background(Color(hex: "#274F91").ignoresSafeArea(edges: .top))
     }
 
@@ -154,20 +233,52 @@ struct LibraryView: View {
                 RoundedRectangle(cornerRadius: 14)
                     .fill(LinearGradient(colors: nb.cover.gradientColors, startPoint: .topLeading, endPoint: .bottomTrailing))
                     .aspectRatio(0.78, contentMode: .fit)
+                VStack {
+                    HStack {
+                        Image(systemName: nb.favorite ? "star.fill" : "star")
+                            .font(.system(size: 15, weight: .semibold))
+                            .foregroundColor(nb.favorite ? Color(hex: "#FFD54F") : Color.white.opacity(0.85))
+                            .padding(10)
+                        Spacer()
+                    }
+                    Spacer()
+                }
                 Text(nb.title)
                     .font(.system(size: 14, weight: .bold))
-                    .foregroundStyle(.white)
+                    .foregroundColor(.white)
                     .lineLimit(2)
                     .padding(12)
             }
             .shadow(color: .black.opacity(0.16), radius: 5, y: 3)
             Text(nb.title)
                 .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(Color(hex: "#241C14"))
+                .foregroundColor(Color(hex: "#241C14"))
                 .lineLimit(1)
             Text("\(nb.pageIds.count) \(nb.pageIds.count == 1 ? "página" : "páginas")")
                 .font(.system(size: 11))
-                .foregroundStyle(Color(hex: "#6F6253"))
+                .foregroundColor(Color(hex: "#6F6253"))
+        }
+    }
+
+    private func handlePdfImport(_ result: Result<URL, Error>) {
+        switch result {
+        case .failure:
+            message = "No se pudo abrir el archivo PDF."
+        case .success(let url):
+            let scoped = url.startAccessingSecurityScopedResource()
+            defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+            guard let data = try? Data(contentsOf: url) else {
+                message = "No se pudo leer el PDF."
+                return
+            }
+            let name = url.lastPathComponent
+            guard let info = PDFStore.shared.importPDF(data: data, name: name) else {
+                message = "El PDF no es válido o está cifrado."
+                return
+            }
+            let nb = store.importPdfNotebook(pdfId: info.id, name: info.name, size: info.size, pageCount: info.pageCount)
+            store.openNotebook(nb.id)
+            path.append(nb.id)
         }
     }
 }

@@ -14,14 +14,19 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.nativeCanvas
@@ -33,6 +38,7 @@ import app.bestnotes.shared.ink.distanceToStroke
 import app.bestnotes.shared.ink.lineDashPattern
 import app.bestnotes.shared.ink.penWidthFactor
 import app.bestnotes.shared.ink.polygonSelect
+import app.bestnotes.android.MediaUtils
 import app.bestnotes.shared.ink.rulerAxes
 import app.bestnotes.shared.ink.rulerContains
 import app.bestnotes.shared.ink.rulerEdgePoint
@@ -59,6 +65,7 @@ import kotlin.math.floor
 import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.roundToInt
 import kotlin.math.sin
 
 private enum class Mode { NONE, DRAW, ERASE, LASSO, MOVE_SELECTION, MOVE_RULER }
@@ -92,6 +99,7 @@ fun InkCanvas(
     ruler: RulerGuide?,
     selectionIds: Set<String>,
     palmRejection: Boolean,
+    backgroundImage: ImageBitmap? = null,
     modifier: Modifier = Modifier,
     onStrokesCommit: (List<InkStroke>) -> Unit,
     onSelectionChange: (Set<String>) -> Unit,
@@ -104,6 +112,9 @@ fun InkCanvas(
     var activeStroke by remember(page.id) { mutableStateOf<InkStroke?>(null) }
     var lassoPolygon by remember(page.id) { mutableStateOf<List<Point>>(emptyList()) }
     val drag = remember(page.id) { DragState() }
+    val imageBitmaps = remember(page.images) {
+        page.images.associate { item -> item.id to MediaUtils.dataUrlToBitmap(item.src, 900)?.asImageBitmap() }
+    }
 
     LaunchedEffect(page.strokes) {
         if (drag.mode == Mode.NONE) draftStrokes = page.strokes
@@ -150,16 +161,37 @@ fun InkCanvas(
 
     fun makeStroke(toolKind: Tool, p: Point): InkStroke {
         val highlighter = toolKind == Tool.HIGHLIGHTER
+        val tape = toolKind == Tool.TAPE
+        val laser = toolKind == Tool.LASER
         return InkStroke(
             id = newId(),
-            tool = if (highlighter) "highlighter" else "pen",
-            color = if (highlighter) highlighterColor else penColor,
-            width = if (highlighter) highlighterWidth else penWidth,
-            opacity = if (highlighter) 0.38 else 1.0,
+            tool = when {
+                highlighter -> "highlighter"
+                tape -> "tape"
+                laser -> "laser"
+                else -> "pen"
+            },
+            color = when {
+                highlighter -> highlighterColor
+                tape -> "#FFF3B0"
+                laser -> "#FF3B30"
+                else -> penColor
+            },
+            width = when {
+                highlighter -> highlighterWidth
+                tape -> 34.0
+                laser -> 3.5
+                else -> penWidth
+            },
+            opacity = when {
+                highlighter -> 0.38
+                tape -> 0.84
+                else -> 1.0
+            },
             points = listOf(p),
-            penStyle = if (highlighter) null else penStyle,
+            penStyle = if (highlighter || tape || laser) null else penStyle,
             pressureSensitivity = pressureSensitivity,
-            lineStyle = if (highlighter) StrokeLineStyle.SOLID else lineStyle,
+            lineStyle = if (highlighter || tape || laser) StrokeLineStyle.SOLID else lineStyle,
         )
     }
 
@@ -222,8 +254,13 @@ fun InkCanvas(
                 }
             }
 
-            Tool.PEN, Tool.HIGHLIGHTER -> {
-                val downWidth = if (effTool == Tool.HIGHLIGHTER) highlighterWidth else penWidth
+            Tool.PEN, Tool.HIGHLIGHTER, Tool.TAPE, Tool.LASER -> {
+                val downWidth = when (effTool) {
+                    Tool.HIGHLIGHTER -> highlighterWidth
+                    Tool.TAPE -> 34.0
+                    Tool.LASER -> 3.5
+                    else -> penWidth
+                }
                 val guide = ruler
                 val onRuler = guide != null && rulerContains(guide, p, 6.0)
                 val edge = if (guide != null && onRuler) rulerNearestEdge(guide, p) else null
@@ -254,7 +291,12 @@ fun InkCanvas(
     fun handleMove(event: MotionEvent) {
         when (drag.mode) {
             Mode.DRAW -> {
-                val kind = if (drag.active?.tool == "highlighter") Tool.HIGHLIGHTER else Tool.PEN
+                val kind = when (drag.active?.tool) {
+                    "highlighter" -> Tool.HIGHLIGHTER
+                    "tape" -> Tool.TAPE
+                    "laser" -> Tool.LASER
+                    else -> Tool.PEN
+                }
                 for (h in 0 until event.historySize) {
                     val p = toPage(event.getHistoricalX(h), event.getHistoricalY(h))
                     appendSample(Point(p.x, p.y, pressureFor(event, 0)), kind)
@@ -311,7 +353,7 @@ fun InkCanvas(
             Mode.DRAW -> {
                 val finished = drag.active
                 activeStroke = null
-                if (finished != null && finished.points.isNotEmpty()) {
+                if (finished != null && finished.points.isNotEmpty() && finished.tool != "laser") {
                     val next = draftStrokes + finished
                     draftStrokes = next
                     onStrokesCommit(next)
@@ -384,9 +426,29 @@ fun InkCanvas(
         val pageHf = pageH.toFloat()
         val s = size.width / pageWf
         scale(s, s, pivot = Offset.Zero) {
-            drawPaper(page, pageWf, pageHf)
+            if (backgroundImage != null) {
+                drawImage(
+                    image = backgroundImage,
+                    srcOffset = IntOffset.Zero,
+                    srcSize = IntSize(backgroundImage.width, backgroundImage.height),
+                    dstOffset = IntOffset.Zero,
+                    dstSize = IntSize(pageWf.toInt(), pageHf.toInt()),
+                )
+            } else {
+                drawPaper(page, pageWf, pageHf)
+            }
             for (stroke in draftStrokes) drawInkStroke(stroke)
             activeStroke?.let { drawInkStroke(it) }
+            for (item in page.images) {
+                val bmp = imageBitmaps[item.id] ?: continue
+                drawImage(
+                    image = bmp,
+                    srcOffset = IntOffset.Zero,
+                    srcSize = IntSize(bmp.width, bmp.height),
+                    dstOffset = IntOffset(item.x.toFloat().roundToInt(), item.y.toFloat().roundToInt()),
+                    dstSize = IntSize(item.width.toFloat().roundToInt().coerceAtLeast(1), item.height.toFloat().roundToInt().coerceAtLeast(1)),
+                )
+            }
             drawPageTexts(page)
             if (lassoPolygon.size > 1) drawLassoLoop(lassoPolygon)
             if (selectionIds.isNotEmpty()) {
