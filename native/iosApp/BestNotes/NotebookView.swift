@@ -1,4 +1,5 @@
 import SwiftUI
+import Shared
 import PencilKit
 import PhotosUI
 import UIKit

@@ -1,5 +1,6 @@
 import SwiftUI
 import UIKit
+import Shared
 
 private struct InfiniteSegment: Decodable {
     let x0: Double
@@ -127,7 +128,7 @@ fileprivate final class InfiniteGestureCoordinator: NSObject, UIGestureRecognize
             gesture.setTranslation(.zero, in: gesture.view)
         case .changed:
             let translation = gesture.translation(in: gesture.view)
-            parent.onPanChanged(CGSize(width: translation.width, height: translation.height))
+            parent.onPanChanged(CGSize(width: translation.x, height: translation.y))
             gesture.setTranslation(.zero, in: gesture.view)
         default:
             break
@@ -660,9 +661,9 @@ struct InfiniteCanvasView: View {
     private func smoothPath(_ points: [StrokePointData]) -> Path? {
         guard points.count >= 2 else { return nil }
         guard let payload = try? JSONEncoder().encode(points.map { InfinitePayloadPoint(x: $0.x, y: $0.y) }),
-              let json = String(data: payload, encoding: .utf8),
-              let out = SharedBridge.shared.smoothPathJson(pointsJson: json),
-              let data = out.data(using: .utf8),
+              let json = String(data: payload, encoding: .utf8) else { return nil }
+        let out = SharedBridge.shared.smoothPathJson(pointsJson: json)
+        guard let data = out.data(using: .utf8),
               let segments = try? JSONDecoder().decode([InfiniteSegment].self, from: data),
               let first = segments.first else { return nil }
         var path = Path()

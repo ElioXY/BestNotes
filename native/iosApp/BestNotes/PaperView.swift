@@ -188,9 +188,9 @@ private func smoothPath(points: [StrokePointData]) -> Path? {
         let y: Double
     }
     guard let payload = try? JSONEncoder().encode(points.map { PayloadPoint(x: $0.x, y: $0.y) }),
-          let json = String(data: payload, encoding: .utf8),
-          let out = SharedBridge.shared.smoothPathJson(pointsJson: json),
-          let data = out.data(using: .utf8),
+          let json = String(data: payload, encoding: .utf8) else { return nil }
+    let out = SharedBridge.shared.smoothPathJson(pointsJson: json)
+    guard let data = out.data(using: .utf8),
           let segments = try? JSONDecoder().decode([SmoothSegmentData].self, from: data),
           let firstSegment = segments.first else { return nil }
     var path = Path()
