@@ -157,9 +157,9 @@ jobs:
       - name: Create or update GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          name: BestNotes 2.2.1 (nativo, listo para tiendas)
+          name: BestNotes 2.2.2 (nativo, listo para tiendas)
           body: |
-            ## BestNotes 2.2.1 nativo — listo para tiendas
+            ## BestNotes 2.2.2 nativo — listo para tiendas
 
             Apps nativas para Android e iOS. La interfaz usa Jetpack Compose y SwiftUI; no usa HTML/CSS.
 
@@ -174,7 +174,11 @@ jobs:
             - AAB firmado para Google Play (Play App Signing) e IPA con `PrivacyInfo.xcprivacy` y `ITSAppUsesNonExemptEncryption = false`.
             - Workflow `iOS App Store (signed)` listo para archivar y subir a TestFlight cuando se añadan los secretos de Apple Developer.
 
-            ### Novedades 2.2.1
+            ### Novedades 2.2.2
+            - En Ajustes, enlaces visibles a la política de privacidad (https://elioxy.github.io/BestNotes/privacy.html) y al soporte (https://github.com/ElioXY/BestNotes/issues) en Android e iOS.
+            - Títulos de sección traducidos al inglés en Ajustes de Android.
+
+            ### Incluido desde 2.2.1
             - **Lienzo infinito** por cuaderno en Android e iOS: papel infinito, PDF anclado al origen, paneo con dos dedos, zoom con pinza, solo se dibujan los trazos visibles y **caché de teselas** para papel y PDF (desactivada en gama baja).
             - **Motor de tinta compartido**: suavizado Catmull-Rom a Bézier, entrada con dedo y lápiz, borrador por píxel vectorial, lazo para mover, escalar y rotar, rechazo de palma.
             - **Historial de página completo** en Android (deshacer y rehacer) y guardado atómico; en iOS guardado con retardo de 500 ms y volcado al salir.

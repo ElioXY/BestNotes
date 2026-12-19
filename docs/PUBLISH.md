@@ -22,10 +22,10 @@ La página pública se genera desde `docs/` con el workflow `.github/workflows/p
 
 ## Versión de tienda
 
-- Versión: **2.2.1**, número de build **221** en Android e iOS.
+- Versión: **2.2.2**, número de build **222** en Android e iOS.
 - Android: `app.bestnotes`, Android 10 o superior (minSdk 29), target 36.
 - iOS: `app.bestnotes.ios`, iPadOS 16.0 o superior, iPhone y iPad (familia 1,2).
-- Build de tienda: release **v2.2.1** en GitHub Releases con:
+- Build de tienda: release **v2.2.2** en GitHub Releases con:
   - `BestNotes-android.aab`: **firmado con la clave de subida**, listo para Google Play Console.
   - `BestNotes-android.apk`: firmado, para instalar directamente.
   - `BestNotes-unsigned.ipa`: compilado sin firmar (para firmar con Apple ID o con la cuenta de desarrollador).
@@ -57,8 +57,9 @@ La página pública se genera desde `docs/` con el workflow `.github/workflows/p
 6. **Clasificación de contenido**: cuestionario con navegador web integrado; resultado esperado: Todos / PEGI 3.
 7. **Público objetivo**: no dirigida a niños.
 8. **Permisos**: micrófono (grabar audio), internet; cámara solo mediante selector del sistema. Justifica el micrófono en la declaración de permisos.
-9. Cuenta personal nueva: revisa en Play Console el requisito vigente de pruebas cerradas con testers durante 14 días antes de pedir producción.
-10. Sube los cambios de `main` solo cuando quieras; el flujo `Android Build` compila APK de prueba y el flujo `Release` (etiqueta `v*`) publica APK + AAB + IPA.
+9. En la app: **Ajustes → Privacidad y soporte** muestra enlaces visibles a la política de privacidad y al soporte (también en iOS).
+10. Cuenta personal nueva: revisa en Play Console el requisito vigente de pruebas cerradas con testers durante 14 días antes de pedir producción.
+11. Sube los cambios de `main` solo cuando quieras; el flujo `Android Build` compila APK de prueba y el flujo `Release` (etiqueta `v*`) publica APK + AAB + IPA.
 
 ## App Store (iOS)
 
@@ -85,7 +86,7 @@ No se puede firmar una IPA de App Store sin un certificado de distribución de u
 4. Lanza el workflow **iOS App Store (signed)** (`workflow_dispatch`) y marca `upload` para subirlo a TestFlight; o descarga el artefacto `ios-appstore-ipa` y súbelo con Transporter / Xcode Organizer.
    - Este workflow se preparó sin credenciales reales, así que su primera ejecución con secretos hay que revisarla en GitHub Actions.
 5. En App Store Connect:
-   - **Privacidad de la app**: «Datos no recopilados»; URL de privacidad `https://elioxy.github.io/BestNotes/privacy.html`; URL de soporte `https://github.com/ElioXY/BestNotes/issues`.
+   - **Privacidad de la app**: «Datos no recopilados»; URL de privacidad `https://elioxy.github.io/BestNotes/privacy.html`; URL de soporte `https://github.com/ElioXY/BestNotes/issues`. Dentro de la app: **Ajustes → Privacidad y soporte**.
    - **Clasificación por edad**: 4+ base; si revisión considera el navegador integrado, 12+ con «acceso a internet sin restricciones».
    - **Categoría**: Productividad (secundaria: Notas).
    - Ficha en español e inglés según [STORE.md](STORE.md); faltan capturas de iPad (12,9" o 13") y de iPhone (6,9" o 6,5") hechas con el simulador o un dispositivo.
@@ -100,7 +101,7 @@ No se puede firmar una IPA de App Store sin un certificado de distribución de u
 ## Comprobaciones antes de enviar a revisión
 
 - [ ] URL de privacidad abre en un navegador sin sesión (`https://elioxy.github.io/BestNotes/privacy.html`).
-- [ ] El AAB `BestNotes-android.aab` del release v2.2.1 se sube sin errores a Play Console.
+- [ ] El AAB `BestNotes-android.aab` del release v2.2.2 se sube sin errores a Play Console.
 - [ ] Datos de seguridad de Play y privacidad de App Store marcados como «no se recopilan datos».
 - [ ] Capturas de pantalla de Android (teléfono y tablet) y de iOS (iPhone e iPad) subidas.
 - [ ] Prueba de 10 minutos con dedo y Apple Pencil/S Pen en dispositivos reales.

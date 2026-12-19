@@ -1,6 +1,8 @@
 package app.bestnotes.android.ui
 
 import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -67,6 +69,13 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 private enum class SettingsSection { ROOT, AI, SYNC, WRITING, DATA }
+
+private const val PRIVACY_URL = "https://elioxy.github.io/BestNotes/privacy.html"
+private const val SUPPORT_URL = "https://github.com/ElioXY/BestNotes/issues"
+
+private fun openUrl(context: Context, url: String) {
+    runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
+}
 
 @Composable
 fun SettingsDialog(
@@ -186,8 +195,15 @@ fun SettingsDialog(
                             ) { section = SettingsSection.SYNC }
                             SettingsRow("Escritura y papel", "Plantilla, puente y gestos") { section = SettingsSection.WRITING }
                             SettingsRow("Datos y dispositivo", "Copias de seguridad") { section = SettingsSection.DATA }
+                            SectionTitle("Privacidad y soporte")
+                            SettingsRow("Política de privacidad", "elioxy.github.io/BestNotes/privacy.html") {
+                                openUrl(context, PRIVACY_URL)
+                            }
+                            SettingsRow("Soporte", "github.com/ElioXY/BestNotes/issues") {
+                                openUrl(context, SUPPORT_URL)
+                            }
                             Text(
-                                "BestNotes 2.0.0 · Apps nativas Android e iOS con lógica compartida. La app web anterior sigue disponible como referencia.",
+                                "BestNotes 2.2.2 · Apps nativas Android e iOS con lógica KMP compartida.",
                                 modifier = Modifier.padding(top = 16.dp),
                                 fontSize = 11.5.sp,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -538,7 +554,7 @@ fun SettingsDialog(
 @Composable
 private fun SectionTitle(text: String) {
     Text(
-        text.uppercase(),
+        tr(text).uppercase(),
         modifier = Modifier.padding(top = 14.dp, bottom = 6.dp),
         fontSize = 11.sp,
         fontWeight = FontWeight.Bold,

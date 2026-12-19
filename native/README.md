@@ -67,8 +67,9 @@ Apps nativas reales para Android e iOS. La interfaz usa Jetpack Compose y SwiftU
 ## Publicar en las tiendas
 
 - Política de privacidad pública: https://elioxy.github.io/BestNotes/privacy.html
+- En la app: **Ajustes → Privacidad y soporte** abre la política de privacidad y el soporte en Android e iOS.
 - Guía de publicación, firma y secretos: `docs/PUBLISH.md`; ficha de tienda: `docs/STORE.md`.
-- El release `v2.2.1` incluye `BestNotes-android.apk`, `BestNotes-android.aab` (firmado para Google Play) y `BestNotes-unsigned.ipa` (con `PrivacyInfo.xcprivacy`).
+- El release `v2.2.2` incluye `BestNotes-android.apk`, `BestNotes-android.aab` (firmado para Google Play) y `BestNotes-unsigned.ipa` (con `PrivacyInfo.xcprivacy`).
 
 ## Compilar
 

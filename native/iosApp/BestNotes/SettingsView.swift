@@ -41,8 +41,17 @@ struct SettingsView: View {
                     }
                 }
 
+                Section("Privacidad y soporte") {
+                    Link(destination: URL(string: "https://elioxy.github.io/BestNotes/privacy.html")!) {
+                        Label("Política de privacidad", systemImage: "hand.raised")
+                    }
+                    Link(destination: URL(string: "https://github.com/ElioXY/BestNotes/issues")!) {
+                        Label("Soporte", systemImage: "questionmark.circle")
+                    }
+                }
+
                 Section {
-                    Text("BestNotes 2.1.0 · Apps nativas Android e iOS con lógica KMP compartida, vista dividida, carpetas, formas automáticas y ventana flotante.")
+                    Text("BestNotes 2.2.2 · Apps nativas Android e iOS con lógica KMP compartida.")
                         .font(.footnote)
                         .foregroundColor(.secondary)
                 }
