@@ -1,7 +1,8 @@
 name: Privacy Pages
 
-# Publishes docs/ (privacy policy in Spanish and English) to GitHub Pages.
-# URL: https://elioxy.github.io/BestNotes/privacy.html
+# Publishes docs/ (privacy policy in Spanish and English) to the gh-pages branch,
+# which GitHub Pages serves at https://elioxy.github.io/BestNotes/.
+# Public URL: https://elioxy.github.io/BestNotes/privacy.html
 
 on:
   push:
@@ -12,35 +13,28 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
-  pages: write
-  id-token: write
+  contents: write
 
 concurrency:
   group: pages
   cancel-in-progress: true
 
 jobs:
-  deploy:
-    name: Deploy legal pages
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+  publish:
+    name: Publish legal pages
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Setup Pages
-        uses: actions/configure-pages@v5
-        with:
-          enablement: true
-
-      - name: Upload docs folder
-        uses: actions/upload-pages-artifact@v3
-        with:
-          path: docs
-
-      - name: Deploy to GitHub Pages
-        id: deployment
-        uses: actions/deploy-pages@v4
+      - name: Push docs folder to gh-pages
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          cd docs
+          IDX="$(mktemp)"
+          GIT_INDEX_FILE="$IDX" git --work-tree=. add -A .
+          TREE="$(GIT_INDEX_FILE="$IDX" git write-tree)"
+          COMMIT="$(git commit-tree "$TREE" -m "Publica páginas legales de BestNotes")"
+          git push --force origin "$COMMIT:refs/heads/gh-pages"

@@ -16,9 +16,9 @@ Guía de lo que ya está preparado y de lo que solo puede hacer el titular con s
 | Código abierto y notas | https://github.com/ElioXY/BestNotes |
 | Descargas | https://github.com/ElioXY/BestNotes/releases/latest |
 
-La página pública se genera desde `docs/` con el workflow `.github/workflows/pages.yml` (GitHub Pages). El texto fuente es `docs/privacy.html`, copia de `docs/PRIVACY.md`, e incluye el titular y el correo de contacto.
+La página pública se genera desde `docs/` con el workflow `.github/workflows/pages.yml`: cada cambio en `docs/` que llega a `main` copia esa carpeta a la rama `gh-pages`, y GitHub Pages (origen: rama `gh-pages`, carpeta `/`) la publica en `https://elioxy.github.io/BestNotes/`. El texto fuente es `docs/privacy.html`, copia de `docs/PRIVACY.md`, e incluye el titular y el correo de contacto. Comprobado: la URL responde 200 sin iniciar sesión.
 
-> Si algún día cambia el correo o la persona titular, actualiza `docs/PRIVACY.md`, `docs/privacy.html`, `docs/STORE.md` y este archivo, y sube el cambio a `main` para que Pages lo publique.
+> Si algún día cambia el correo o la persona titular, actualiza `docs/PRIVACY.md`, `docs/privacy.html`, `docs/STORE.md` y este archivo, y sube el cambio a `main`; el workflow `Privacy Pages` actualiza la web sola.
 
 ## Versión de tienda
 
