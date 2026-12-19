@@ -1,6 +1,14 @@
 # Ficha de tienda, versiones mínimas y monetización
 
-Documento de trabajo para App Store (iPad) y Google Play (tablets Android). No contiene datos personales del titular; antes de publicar hay que rellenar el nombre legal y el correo de contacto en las consolas.
+Documento de trabajo para App Store (iPad/iPhone) y Google Play (tablets Android).
+
+## Titular y URLs
+
+- **Titular / Data controller:** ElioXY
+- **Correo de contacto:** elioxiang21@gmail.com (usar en ambas consolas; si la tienda exige nombre legal completo, añadirlo en la ficha de la consola)
+- **Política de privacidad pública:** https://elioxy.github.io/BestNotes/privacy.html (español: `#es`, inglés: `#en`)
+- **Soporte:** https://github.com/ElioXY/BestNotes/issues
+- **Guía de publicación y firma:** [PUBLISH.md](PUBLISH.md)
 
 ## Versiones mínimas de sistema
 
@@ -55,7 +63,10 @@ Texto para la ficha: «Requiere iPadOS 16 o posterior» / «Requiere Android 10 
 ## Estado de publicación
 
 - [x] Documentos legales y ficha preparados en `docs/`.
-- [ ] Publicar la URL de privacidad (por ejemplo, en GitHub Pages o la web del proyecto) y ponerla en ambas tiendas.
-- [ ] Rellenar nombre legal y correo de contacto en App Store Connect y Play Console.
-- [ ] Firmar y subir el build a TestFlight / pista interna.
+- [x] Titular y correo de contacto en la documentación (ElioXY · elioxiang21@gmail.com).
+- [x] Página pública de privacidad en GitHub Pages: https://elioxy.github.io/BestNotes/privacy.html.
+- [x] AAB de Android firmado con la clave de subida en el release v2.2.1.
+- [x] IPA de iOS compilada sin firmar y manifiesto de privacidad incluido; workflow de firma iOS preparado (`ios-appstore.yml`).
+- [ ] Subir el AAB a Google Play Console y el build firmado a TestFlight / App Store Connect (requiere cuenta de desarrollador; ver [PUBLISH.md](PUBLISH.md)).
+- [ ] Añadir capturas de pantalla reales de Android (teléfono y tablet) e iOS (iPhone e iPad).
 - [ ] Revisar cuota de mercado de Android en Play Console y confirmar versión mínima.

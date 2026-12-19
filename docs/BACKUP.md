@@ -23,4 +23,4 @@ Copia de seguridad completa en JSON UTF-8 que el usuario puede guardar, mover o 
 - Los trazos son vectores: cada punto guarda `x`, `y`, presión `p`, inclinación opcional `tilt` (radianes) y marca de tiempo opcional `t` (milisegundos). Nunca se guardan como bitmap.
 - `blobs` contiene los PDF importados en base64; las imágenes y grabaciones van dentro de la página como data URL.
 - `version` permite migraciones futuras. Al importar, la app mezcla la biblioteca con la existente mediante el mismo algoritmo de fusión que usa la sincronización.
-- Formatos de exportación adicionales: PDF (por cuaderno) y PNG (página actual, en Android).
+- Formatos de exportación adicionales: PDF (por cuaderno) y PNG (página actual, en Android e iOS: 1240×1754 o 1754×1240).

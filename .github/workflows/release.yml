@@ -1,7 +1,7 @@
 name: Release
 
-# Builds the native Android APK and unsigned iOS IPA on GitHub runners and
-# attaches both files to the GitHub Release for the pushed tag (v*).
+# Builds the native Android APK + signed AAB and the unsigned iOS IPA on GitHub runners
+# and attaches all files to the GitHub Release for the pushed tag (v*).
 
 on:
   push:
@@ -37,26 +37,31 @@ jobs:
           set -euo pipefail
           sdkmanager "platform-tools" "platforms;android-36" "build-tools;36.0.0"
 
-      - name: Test shared module and build release APK
+      - name: Test shared module and build release APK and AAB
         run: |
           set -euo pipefail
           chmod +x native/gradlew
           cd native
-          ./gradlew :shared:testDebugUnitTest :androidApp:assembleRelease --no-daemon
+          ./gradlew :shared:testDebugUnitTest :androidApp:assembleRelease :androidApp:bundleRelease --no-daemon
 
-      - name: Copy APK
+      - name: Copy APK and AAB
         run: |
           set -euo pipefail
           APK="native/androidApp/build/outputs/apk/release/androidApp-release.apk"
+          AAB="native/androidApp/build/outputs/bundle/release/androidApp-release.aab"
           test -f "$APK"
+          test -f "$AAB"
           cp "$APK" BestNotes-android.apk
-          ls -lh BestNotes-android.apk
+          cp "$AAB" BestNotes-android.aab
+          ls -lh BestNotes-android.apk BestNotes-android.aab
 
-      - name: Upload APK artifact
+      - name: Upload APK and AAB artifact
         uses: actions/upload-artifact@v4
         with:
           name: android-apk
-          path: BestNotes-android.apk
+          path: |
+            BestNotes-android.apk
+            BestNotes-android.aab
           if-no-files-found: error
           retention-days: 7
 
@@ -103,6 +108,13 @@ jobs:
             CODE_SIGN_IDENTITY="" \
             build
 
+      - name: Verify app bundle
+        run: |
+          set -euo pipefail
+          APP_PATH="native/iosApp/build/Build/Products/Release-iphoneos/BestNotes.app"
+          test -f "$APP_PATH/PrivacyInfo.xcprivacy"
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP_PATH/Info.plist"
+
       - name: Package unsigned IPA
         run: |
           set -euo pipefail
@@ -127,7 +139,7 @@ jobs:
     needs: [android, ios]
     runs-on: ubuntu-latest
     steps:
-      - name: Download APK
+      - name: Download APK and AAB
         uses: actions/download-artifact@v4
         with:
           name: android-apk
@@ -145,17 +157,24 @@ jobs:
       - name: Create or update GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          name: BestNotes 2.2.0 (nativo)
+          name: BestNotes 2.2.1 (nativo, listo para tiendas)
           body: |
-            ## BestNotes 2.2.0 nativo
+            ## BestNotes 2.2.1 nativo — listo para tiendas
 
             Apps nativas para Android e iOS. La interfaz usa Jetpack Compose y SwiftUI; no usa HTML/CSS.
 
             ### Archivos
+            - `BestNotes-android.aab`: app Android firmada con la clave de subida, lista para subir a Google Play Console.
             - `BestNotes-android.apk`: app Android firmada (Android 10 o superior). Instálala directamente.
-            - `BestNotes-unsigned.ipa`: app iOS sin firmar (iPadOS 16 o superior). Fírmala con tu Apple ID usando Sideloadly, AltStore o Xcode.
+            - `BestNotes-unsigned.ipa`: app iOS sin firmar (iPadOS 16 o superior) con manifiesto de privacidad. Fírmala con tu Apple ID usando Sideloadly, AltStore o Xcode, o con el workflow `iOS App Store (signed)`.
 
-            ### Novedades 2.2.0
+            ### Preparado para publicar
+            - Política de privacidad pública: https://elioxy.github.io/BestNotes/privacy.html
+            - Titular y contacto en `docs/PRIVACY.md`, `docs/STORE.md` y `docs/PUBLISH.md`.
+            - AAB firmado para Google Play (Play App Signing) e IPA con `PrivacyInfo.xcprivacy` y `ITSAppUsesNonExemptEncryption = false`.
+            - Workflow `iOS App Store (signed)` listo para archivar y subir a TestFlight cuando se añadan los secretos de Apple Developer.
+
+            ### Novedades 2.2.1
             - **Lienzo infinito** por cuaderno en Android e iOS: papel infinito, PDF anclado al origen, paneo con dos dedos, zoom con pinza, solo se dibujan los trazos visibles y **caché de teselas** para papel y PDF (desactivada en gama baja).
             - **Motor de tinta compartido**: suavizado Catmull-Rom a Bézier, entrada con dedo y lápiz, borrador por píxel vectorial, lazo para mover, escalar y rotar, rechazo de palma.
             - **Historial de página completo** en Android (deshacer y rehacer) y guardado atómico; en iOS guardado con retardo de 500 ms y volcado al salir.
@@ -183,5 +202,6 @@ jobs:
             - El proyecto está compilado y verificado en CI; falta probar en dispositivos físicos con Apple Pencil y lápiz Android.
           files: |
             dist/BestNotes-android.apk
+            dist/BestNotes-android.aab
             dist/BestNotes-unsigned.ipa
           fail_on_unmatched_files: true

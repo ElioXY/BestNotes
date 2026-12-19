@@ -2,6 +2,8 @@
 
 > **Migración nativa en curso:** la app móvil se está pasando a nativa (Kotlin Multiplatform + Jetpack Compose en Android, SwiftUI + PencilKit en iOS) en [`native/`](native/README.md). La versión web/Capacitor anterior sigue en `src/`, `android/` e `ios/` como referencia.
 
+Privacidad: https://elioxy.github.io/BestNotes/privacy.html · Guía de publicación: [docs/PUBLISH.md](docs/PUBLISH.md)
+
 App de notas (Android e iOS) con la estética de **GoodNotes** y las funciones de **Freenotes**:
 cuadernos con portadas, escritura a mano alzada con presión, PDF como fondo de página,
 resaltador, cinta (tape), lazo y selección, cajas de texto, imágenes, stickers, notas de voz,
@@ -19,8 +21,8 @@ entre dispositivos con un servidor propio escrito en **Rust**.
 
 | Plataforma | Archivo | Estado |
 | --- | --- | --- |
-| Android | `BestNotes-android.apk` del [último release nativo](https://github.com/ElioXY/BestNotes/releases/latest) (v2.2.0) | Firmado con la clave de desarrollo del repo. Android 10 o superior. Instala directo. |
-| iOS | `BestNotes-unsigned.ipa` del [último release nativo](https://github.com/ElioXY/BestNotes/releases/latest) (v2.2.0) | Sin firmar. iPadOS 16 o superior. Se firma con tu Apple ID al instalarlo. |
+| Android | `BestNotes-android.apk` del [último release nativo](https://github.com/ElioXY/BestNotes/releases/latest) (v2.2.1) | Firmado con la clave de desarrollo del repo. Android 10 o superior. Instala directo. |
+| iOS | `BestNotes-unsigned.ipa` del [último release nativo](https://github.com/ElioXY/BestNotes/releases/latest) (v2.2.1) | Sin firmar. iPadOS 16 o superior. Se firma con tu Apple ID al instalarlo. |
 
 Los dos binarios salen de la misma base de código. GitHub Actions compila el `.apk`
 (workflow **Android Build**, Ubuntu) y el `.ipa` (workflow **iOS Build**, Xcode 27) sin

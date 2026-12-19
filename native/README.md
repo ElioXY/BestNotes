@@ -64,6 +64,12 @@ Apps nativas reales para Android e iOS. La interfaz usa Jetpack Compose y SwiftU
 - Toda la interfaz visible está en **español e inglés** en Android e iOS, con textos dinámicos traducidos y preparación para idiomas de derecha a izquierda (`AppStrings.isRtl`). La tabla de textos vive en `shared/.../i18n/AppStrings.kt`; iOS usa `es.lproj`/`en.lproj` generados desde esa misma tabla.
 - **Resumen accesible** del lienzo (trazos, textos e imágenes) para TalkBack y VoiceOver, alto contraste en Android y tutorial inicial en ambas apps.
 
+## Publicar en las tiendas
+
+- Política de privacidad pública: https://elioxy.github.io/BestNotes/privacy.html
+- Guía de publicación, firma y secretos: `docs/PUBLISH.md`; ficha de tienda: `docs/STORE.md`.
+- El release `v2.2.1` incluye `BestNotes-android.apk`, `BestNotes-android.aab` (firmado para Google Play) y `BestNotes-unsigned.ipa` (con `PrivacyInfo.xcprivacy`).
+
 ## Compilar
 
 Android (JDK 21 y SDK Android 36):
