@@ -16,6 +16,7 @@ import app.bestnotes.shared.model.Page
 import app.bestnotes.shared.model.PenStyle
 import app.bestnotes.shared.model.Point
 import app.bestnotes.shared.model.Tombstones
+import app.bestnotes.shared.sync.changesSince
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
@@ -168,6 +169,39 @@ class BestNotesSharedTest {
         assertEquals(true, reloaded.tasks[0].done)
         reloaded.remove(task.id)
         assertEquals(0, reloaded.tasks.size)
+    }
+
+    @Test
+    fun readsRowsCreatedByTheSyncWeb() {
+        // The sync web (src/sync-web/App.tsx) pushes this exact shape.
+        val webJson = """
+            {
+              "notebooks": {"nb-web": {"id": "nb-web", "title": "Biología · Tema 4", "cover": {"type": "solid", "color": "#2F5DA8"}, "favorite": false, "folderId": "folder-web", "createdAt": 1766000000000, "updatedAt": 1766000000000, "lastOpenedAt": 1766000000000, "pageIds": ["page-web"]}},
+              "pages": {"page-web": {"id": "page-web", "kind": "note", "paper": "ruled", "background": "white", "orientation": "portrait", "strokes": [], "texts": [{"id": "text-web", "x": 130, "y": 170, "width": 980, "text": "La célula", "fontSize": 46, "color": "#241C14", "font": "system"}], "images": [], "stickers": [], "createdAt": 1766000000000, "updatedAt": 1766000000000}},
+              "folders": {"folder-web": {"id": "folder-web", "name": "Biología", "parentId": null, "createdAt": 1766000000000, "updatedAt": 1766000000000}}
+            }
+        """.trimIndent()
+        val web = LibraryCodec.decode(webJson)
+        val notebook = web.notebooks["nb-web"]
+        assertNotNull(notebook)
+        assertEquals("Biología · Tema 4", notebook.title)
+        assertEquals(CoverStyle.Solid("#2F5DA8"), notebook.cover)
+        assertEquals("folder-web", notebook.folderId)
+        val page = web.pages["page-web"]
+        assertNotNull(page)
+        assertEquals("La célula", page.texts.single().text)
+        assertEquals("system", page.texts.single().font)
+        assertEquals("Biología", web.folders["folder-web"]?.name)
+
+        // The apps merge it, edit the text and push it back with a newer stamp.
+        val base = 1_766_000_000_000L
+        val repository = repo(base)
+        repository.applyRemote(web)
+        repository.updatePage(page.copy(texts = listOf(page.texts.single().copy(text = "La célula · editada"))))
+        val pushed = repository.library.changesSince(base)
+        assertEquals("La célula · editada", pushed.pages["page-web"]?.texts?.single()?.text)
+        assertTrue(pushed.pages.getValue("page-web").updatedAt > base)
+        assertTrue(pushed.notebooks.getValue("nb-web").updatedAt > base)
     }
 
     @Test

@@ -126,6 +126,8 @@ export interface Page {
   pdfId?: ID;
   /** Zero-based index inside the PDF. */
   pdfPage?: number;
+  /** Native PencilKit drawing (base64) saved by the iOS app. */
+  pencilData?: string;
   /** Page rotation in degrees (0/90/180/270) applied to the PDF page. */
   rotation?: 0 | 90 | 180 | 270;
   /** Extra pages appended to a PDF page (users can extend a PDF page to add notes). */

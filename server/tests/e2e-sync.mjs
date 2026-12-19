@@ -200,6 +200,23 @@ async function main() {
   const stillDeleted = await post('/api/pull', { token: tokenB, since: 0 }, tokenB);
   check('notebook stays deleted', stillDeleted.data?.notebooks?.[notebookId] === undefined);
 
+  // 9b. An old tombstone from an offline device must not delete a newer edit.
+  const keepId = 'nbKeep00001';
+  const keepTs = delTs + 5_000;
+  await post(
+    '/api/push',
+    { token: tokenA, notebooks: { [keepId]: { ...notebook, id: keepId, title: 'Edición nueva', updatedAt: keepTs } } },
+    tokenA,
+  );
+  await post('/api/push', { token: tokenB, kinds: {}, deleted: { notebooks: { [keepId]: keepTs - 1_000 } } }, tokenB);
+  const keepPull = await post('/api/pull', { token: tokenA, since: 0 }, tokenA);
+  check('stale tombstone keeps the newer row', keepPull.data?.notebooks?.[keepId]?.title === 'Edición nueva');
+  check('stale tombstone is not recorded', keepPull.data?.deleted?.notebooks?.[keepId] === undefined);
+  await post('/api/push', { token: tokenB, kinds: {}, deleted: { notebooks: { [keepId]: keepTs + 1_000 } } }, tokenB);
+  const gonePull = await post('/api/pull', { token: tokenA, since: 0 }, tokenA);
+  check('newer tombstone removes the row', gonePull.data?.notebooks?.[keepId] === undefined);
+  check('newer tombstone is reported', gonePull.data?.deleted?.notebooks?.[keepId] === keepTs + 1_000);
+
   // 10. Auth errors
   const noTokenPull = await post('/api/pull', { since: 0 });
   check('pull without token = 401', noTokenPull.status === 401);

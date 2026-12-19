@@ -136,6 +136,26 @@ Se sincronizan cuadernos, páginas, trazos, carpetas y PDF. Los borrados viajan 
 si eliminas un cuaderno en un dispositivo, desaparece en los demás y una copia vieja offline no
 lo puede resucitar.
 
+### Web de sincronización (`sync.html`)
+
+Además de la app, BestNotes incluye una web de sincronización en `sync.html` (se compila en
+`dist/sync.html` junto a `dist/index.html`):
+
+```bash
+npm run dev            # http://localhost:5173/sync.html
+npm run build          # genera dist/index.html y dist/sync.html
+VITE_SYNC_SERVER_URL=https://tu-servidor.example npm run build   # servidor por defecto
+```
+
+- Entra con la **misma cuenta** que en Android o iPhone (el campo «Servidor» permite cambiar la URL).
+- Muestra la biblioteca, permite crear y editar cuadernos, carpetas y el texto de las páginas
+  sencillas; las páginas con tinta, PDF, imágenes o varios textos se ven en solo lectura.
+- Descarga los PDF y exporta o importa copias `.bestnotes` compatibles con la app.
+- Guarda una caché por cuenta en `localStorage` y deriva la clave con PBKDF2 en el navegador;
+  la contraseña nunca se envía al servidor.
+- En desarrollo, `BESTNOTES_DEV_PROXY=http://127.0.0.1:8080` reenvía `/api` al servidor local
+  desde el origen de Vite (útil para probar la web en un servidor sin CORS).
+
 ### Probar la sincronización
 
 Con el servidor en marcha, dos pruebas cubren el ciclo completo. La primera habla el protocolo

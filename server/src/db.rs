@@ -209,7 +209,8 @@ pub fn upsert_row(
 }
 
 /// Records a tombstone and removes the row. A deletion older than the
-/// tombstone already on file is ignored.
+/// tombstone already on file is ignored, and a live row newer than the
+/// deletion wins so an offline device cannot delete a later edit.
 pub fn record_deletion(
     tx: &Transaction<'_>,
     user_id: &str,
@@ -226,6 +227,18 @@ pub fn record_deletion(
         .optional()?;
     if let Some(server_updated_at) = existing {
         if server_updated_at > updated_at {
+            return Ok(());
+        }
+    }
+    let live: Option<i64> = tx
+        .query_row(
+            "SELECT updated_at FROM rows WHERE user_id = ?1 AND kind = ?2 AND id = ?3",
+            params![user_id, kind, id],
+            |r| r.get(0),
+        )
+        .optional()?;
+    if let Some(row_updated_at) = live {
+        if row_updated_at > updated_at {
             return Ok(());
         }
     }
