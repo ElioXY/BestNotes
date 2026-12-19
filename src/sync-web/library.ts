@@ -45,6 +45,12 @@ const THEME_KEY = 'bestnotes.sync.theme.v1';
 const cacheKey = (serverUrl: string, email: string) =>
   `bestnotes.sync.web.cache.v2:${serverUrl.trim().toLowerCase()}|${email.trim().toLowerCase()}`;
 
+/** Old Railway deployment that was replaced by the public server; saved sessions are dropped. */
+const LEGACY_SERVER_RE = /^https?:\/\/bestnotes-sync-production\.up\.railway\.app\/?$/i;
+export function isLegacyServer(url: string): boolean {
+  return LEGACY_SERVER_RE.test(url.trim());
+}
+
 export function uid(): string {
   try {
     if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') return crypto.randomUUID();
@@ -104,6 +110,10 @@ export function loadSession(): Session | null {
     ) {
       return null;
     }
+    if (isLegacyServer(parsed.serverUrl)) {
+      clearSession();
+      return null;
+    }
     return {
       serverUrl: parsed.serverUrl,
       email: parsed.email,
@@ -137,9 +147,10 @@ export function loadPreferences(): Preferences {
     const raw = localStorage.getItem(PREFS_KEY);
     if (!raw) return { email: '', serverUrl: '' };
     const parsed = JSON.parse(raw) as Partial<Preferences>;
+    const serverUrl = typeof parsed.serverUrl === 'string' ? parsed.serverUrl : '';
     return {
       email: typeof parsed.email === 'string' ? parsed.email : '',
-      serverUrl: typeof parsed.serverUrl === 'string' ? parsed.serverUrl : '',
+      serverUrl: isLegacyServer(serverUrl) ? '' : serverUrl,
     };
   } catch {
     return { email: '', serverUrl: '' };

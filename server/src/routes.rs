@@ -16,16 +16,18 @@
 //! blobs with a bare `fetch` + `?token=`, which is why the query form exists.
 
 use std::collections::BTreeMap;
+use std::path::PathBuf;
 
 use axum::body::{to_bytes, Body};
 use axum::extract::{Path, Request, State};
 use axum::http::request::Parts;
 use axum::http::{header, HeaderMap, StatusCode, Uri};
-use axum::response::{IntoResponse, Response};
+use axum::response::{IntoResponse, Redirect, Response};
 use axum::routing::{get, post, put};
 use axum::{Json, Router};
 use serde::Deserialize;
 use serde_json::{json, Map, Value};
+use tower_http::services::ServeDir;
 
 use crate::auth;
 use crate::db::{self, now_ms};
@@ -45,8 +47,8 @@ type JsonMap = Map<String, Value>;
 // Router
 // ---------------------------------------------------------------------------
 
-pub fn router(state: AppState) -> Router {
-    Router::new()
+pub fn router(state: AppState, web_dir: Option<PathBuf>) -> Router {
+    let api = Router::new()
         .route("/api/health", get(health))
         .route("/api/register", post(register))
         .route("/api/login", post(login))
@@ -54,7 +56,15 @@ pub fn router(state: AppState) -> Router {
         .route("/api/push", post(push))
         .route("/api/pull", post(pull))
         .route("/api/blob/{id}", put(put_blob).get(get_blob))
-        .with_state(state)
+        .with_state(state);
+
+    // Optional static sync web (sync.html + assets) served from the same origin.
+    match web_dir {
+        Some(dir) => api
+            .route("/", get(|| async { Redirect::to("/sync.html") }))
+            .fallback_service(ServeDir::new(dir)),
+        None => api,
+    }
 }
 
 // ---------------------------------------------------------------------------

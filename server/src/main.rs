@@ -8,6 +8,8 @@
 //! * `PORT`              — listening port (default `8080`).
 //! * `DATABASE_PATH`     — SQLite file (default `data/bestnotes.db`).
 //! * `TOKEN_TTL_DAYS`    — session lifetime in days (default `90`).
+//! * `WEB_DIR`           — optional folder with the sync web (`sync.html` + assets);
+//!   when set, it is served at `/` and `/sync.html` on the same origin as the API.
 //! * `RUST_LOG`          — tracing filter (default `info,tower_http=info`).
 
 mod auth;
@@ -37,6 +39,7 @@ struct Config {
     port: u16,
     database_path: PathBuf,
     token_ttl_ms: i64,
+    web_dir: Option<PathBuf>,
 }
 
 impl Config {
@@ -55,10 +58,16 @@ impl Config {
             .and_then(|v| v.trim().parse::<i64>().ok())
             .filter(|d| *d > 0)
             .unwrap_or(90);
+        let web_dir = std::env::var("WEB_DIR")
+            .ok()
+            .map(|v| v.trim().to_string())
+            .filter(|v| !v.is_empty())
+            .map(PathBuf::from);
         Self {
             port,
             database_path,
             token_ttl_ms: days * 24 * 60 * 60 * 1000,
+            web_dir,
         }
     }
 }
@@ -94,7 +103,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
         token_ttl_ms: config.token_ttl_ms,
     };
 
-    let app: Router = routes::router(state)
+    let app: Router = routes::router(state, config.web_dir.clone())
         .layer(CorsLayer::permissive())
         .layer(TraceLayer::new_for_http());
 
@@ -103,6 +112,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
     tracing::info!(
         %addr,
         database = %config.database_path.display(),
+        web = ?config.web_dir,
         token_ttl_days = config.token_ttl_ms / (24 * 60 * 60 * 1000),
         "BestNotes sync server escuchando"
     );

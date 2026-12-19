@@ -13,8 +13,24 @@ import type { Folder, Notebook, Page, PdfFile, Tombstones } from '../types';
 
 const PRODUCTION_SERVER = 'https://bestnotes-sync-production.up.railway.app';
 
+/**
+ * The combined Docker image serves the web and the API on the same origin, so a page
+ * loaded from a public host uses its own origin as the server (this also covers custom
+ * domains). The Capacitor shells (localhost / capacitor://localhost) and the Vite dev
+ * server keep using the public server below.
+ */
+function sameOriginServer(): string {
+  if (typeof window === 'undefined') return '';
+  const { protocol, hostname, origin } = window.location;
+  if (protocol !== 'https:' && protocol !== 'http:') return '';
+  if (hostname === 'localhost' || hostname === '127.0.0.1' || hostname === '::1' || hostname === '[::1]') return '';
+  if (!origin || origin === 'null') return '';
+  return origin;
+}
+
 /** Default server shown on the login screen. Override with VITE_SYNC_SERVER_URL at build time. */
-export const DEFAULT_SYNC_SERVER = (import.meta.env.VITE_SYNC_SERVER_URL ?? '').trim() || PRODUCTION_SERVER;
+export const DEFAULT_SYNC_SERVER =
+  (import.meta.env.VITE_SYNC_SERVER_URL ?? '').trim() || sameOriginServer() || PRODUCTION_SERVER;
 
 export class SyncApiError extends Error {
   status: number;

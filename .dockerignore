@@ -1,0 +1,15 @@
+.git
+.github
+node_modules
+dist
+dist-apk
+android
+ios
+native
+tests
+server/target
+*.log
+libsodium.dll
+.claude
+.impeccable
+.tools
