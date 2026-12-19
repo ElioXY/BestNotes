@@ -33,7 +33,7 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           cd docs
-          IDX="$(mktemp)"
+          IDX="$(mktemp -u)"
           GIT_INDEX_FILE="$IDX" git --work-tree=. add -A .
           TREE="$(GIT_INDEX_FILE="$IDX" git write-tree)"
           COMMIT="$(git commit-tree "$TREE" -m "Publica páginas legales de BestNotes")"
