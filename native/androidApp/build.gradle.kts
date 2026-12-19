@@ -14,10 +14,10 @@ android {
 
     defaultConfig {
         applicationId = "app.bestnotes"
-        minSdk = 26
+        minSdk = 29
         targetSdk = 36
-        versionCode = 210
-        versionName = "2.1.0"
+        versionCode = 220
+        versionName = "2.2.0"
     }
 
     val keystorePropertiesFile = rootProject.file("../android/keystore.properties")

@@ -19,7 +19,7 @@ struct AIAssistantSheet: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
-                    Text("\(AIClient.label(appSettings.settings.ai.provider)) · \(appSettings.settings.ai.model)" + (appSettings.settings.ai.apiKey.isEmpty && appSettings.settings.ai.provider != "custom" ? " · falta API key (Ajustes → IA)" : ""))
+                    Text("\(AIClient.label(appSettings.settings.ai.provider)) · \(appSettings.settings.ai.model)" + (appSettings.settings.ai.apiKey.isEmpty && appSettings.settings.ai.provider != "custom" ? " · " + L("falta API key (Ajustes → IA)") : ""))
                         .font(.footnote)
                         .foregroundColor(.secondary)
 
@@ -60,7 +60,7 @@ struct AIAssistantSheet: View {
                     }
 
                     if let error {
-                        Text(error)
+                        Text(L(error))
                             .font(.footnote)
                             .foregroundColor(.red)
                     }
@@ -210,7 +210,7 @@ struct NotebookSearchSheet: View {
                             dismiss()
                         } label: {
                             VStack(alignment: .leading, spacing: 3) {
-                                Text("Página \(hit.index + 1) · \(hit.count) \(hit.count == 1 ? "coincidencia" : "coincidencias")")
+                                Text(hit.count == 1 ? Lf("Página %lld · %lld coincidencia", hit.index + 1, hit.count) : Lf("Página %lld · %lld coincidencias", hit.index + 1, hit.count))
                                     .font(.system(size: 14, weight: .semibold))
                                 Text(hit.snippet)
                                     .font(.system(size: 12))
@@ -239,6 +239,7 @@ struct NotebookShareSheet: View {
     @Environment(\.dismiss) private var dismiss
     let title: String
     let pages: [PageData]
+    var pageIndex: Int = 0
 
     @State private var exported: ExportedFile? = nil
     @State private var status: String? = nil
@@ -258,6 +259,17 @@ struct NotebookShareSheet: View {
                         Label("Exportar a PDF", systemImage: "doc.richtext")
                     }
                     Button {
+                        if let page = pages.indices.contains(pageIndex) ? pages[pageIndex] : pages.first,
+                           let url = PDFStore.shared.exportPagePng(title: title, page: page, pageIndex: pageIndex) {
+                            exported = ExportedFile(url: url)
+                            status = L("PNG exportado")
+                        } else {
+                            status = L("No se pudo exportar")
+                        }
+                    } label: {
+                        Label("Exportar página a PNG", systemImage: "photo")
+                    }
+                    Button {
                         exportMarkdown()
                     } label: {
                         Label("Exportar texto (Markdown)", systemImage: "doc.text")
@@ -271,7 +283,7 @@ struct NotebookShareSheet: View {
                 }
                 if let status {
                     Section {
-                        Text(status)
+                        Text(L(status))
                             .font(.footnote)
                             .foregroundColor(.secondary)
                     }
@@ -385,7 +397,7 @@ struct PagesSheet: View {
                                 dismiss()
                             } label: {
                                 HStack {
-                                    Text("Página \(index + 1)")
+                                    Text(Lf("Página %lld", index + 1))
                                         .fontWeight(index == pageIndex ? .bold : .regular)
                                     if item.kind == "pdf" {
                                         Text("PDF")
@@ -581,7 +593,7 @@ struct StudyToolsSheet: View {
                         .font(.footnote)
                         .foregroundColor(.secondary)
                     if let note {
-                        Text(note)
+                        Text(L(note))
                             .font(.footnote)
                             .foregroundColor(Color(hex: "#274F91"))
                     }

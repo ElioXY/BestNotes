@@ -5,6 +5,7 @@ struct RootView: View {
     @StateObject private var store = LibraryStore()
     @StateObject private var appSettings = AppSettings()
     @State private var path = NavigationPath()
+    @AppStorage("bestnotes.onboarding.seen.v1") private var onboardingSeen = false
 
     var body: some View {
         NavigationStack(path: $path) {
@@ -15,6 +16,14 @@ struct RootView: View {
         }
         .environmentObject(appSettings)
         .preferredColorScheme(appSettings.preferredScheme)
+        .fullScreenCover(isPresented: Binding(get: { !onboardingSeen }, set: { onboardingSeen = !$0 })) {
+            OnboardingView { onboardingSeen = true }
+        }
+        .alert("Almacenamiento lleno", isPresented: $store.saveFailed) {
+            Button("Aceptar", role: .cancel) {}
+        } message: {
+            Text("No se pudo guardar. Guarda una copia y libera espacio; tus trazos siguen en la app.")
+        }
     }
 }
 
@@ -211,7 +220,7 @@ struct LibraryView: View {
                     .clipShape(Circle())
                     .shadow(color: .black.opacity(0.22), radius: 8, y: 4)
             }
-            .accessibilityLabel("Nuevo cuaderno")
+            .accessibilityLabel(Text("Nuevo cuaderno"))
             .padding(20)
         }
         .toolbar(.hidden, for: .navigationBar)
@@ -225,7 +234,7 @@ struct LibraryView: View {
         .alert("BestNotes", isPresented: Binding(get: { message != nil }, set: { if !$0 { message = nil } })) {
             Button("Aceptar", role: .cancel) { message = nil }
         } message: {
-            Text(message ?? "")
+            Text(L(message ?? ""))
         }
     }
 
@@ -262,7 +271,7 @@ struct LibraryView: View {
                             .background(Color(hex: "#FFFDF9"))
                             .clipShape(RoundedRectangle(cornerRadius: 12))
                     }
-                    .accessibilityLabel("Eliminar carpeta")
+                    .accessibilityLabel(Text("Eliminar carpeta"))
                 }
             }
             .padding(.horizontal, 14)
@@ -307,7 +316,7 @@ struct LibraryView: View {
             VStack(alignment: .leading, spacing: 1) {
                 Text("BestNotes")
                     .font(.system(size: 21, weight: .bold))
-                Text("\(store.library.notebooks.count) \(store.library.notebooks.count == 1 ? "cuaderno" : "cuadernos")")
+                Text(store.library.notebooks.count == 1 ? L("1 cuaderno") : Lf("%lld cuadernos", store.library.notebooks.count))
                     .font(.system(size: 12))
                     .opacity(0.78)
             }
@@ -320,7 +329,7 @@ struct LibraryView: View {
                     .foregroundColor(.white)
                     .frame(width: 38, height: 38)
             }
-            .accessibilityLabel("Importar PDF")
+            .accessibilityLabel(Text("Importar PDF"))
             Button {
                 showSettings = true
             } label: {
@@ -329,7 +338,7 @@ struct LibraryView: View {
                     .foregroundColor(.white)
                     .frame(width: 38, height: 38)
             }
-            .accessibilityLabel("Ajustes")
+            .accessibilityLabel(Text("Ajustes"))
         }
         .foregroundColor(.white)
         .padding(.horizontal, 14)
@@ -364,7 +373,7 @@ struct LibraryView: View {
                 .font(.system(size: 13, weight: .semibold))
                 .foregroundColor(Color(hex: "#241C14"))
                 .lineLimit(1)
-            Text("\(nb.pageIds.count) \(nb.pageIds.count == 1 ? "página" : "páginas")" + (nb.folderId.flatMap { store.library.folders[$0]?.name }.map { " · \($0)" } ?? ""))
+            Text((nb.pageIds.count == 1 ? L("1 página") : Lf("%lld páginas", nb.pageIds.count)) + (nb.folderId.flatMap { store.library.folders[$0]?.name }.map { " · \($0)" } ?? ""))
                 .font(.system(size: 11))
                 .foregroundColor(Color(hex: "#6F6253"))
                 .lineLimit(1)

@@ -27,15 +27,14 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Description
+import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.PictureAsPdf
 import androidx.compose.material3.Button
-import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -274,6 +273,7 @@ fun ShareDialog(
     notebookTitle: String,
     pages: List<Page>,
     pdfStore: PdfStore,
+    currentPageIndex: Int = 0,
     onDismiss: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -304,6 +304,27 @@ fun ShareDialog(
                                 status = "PDF exportado"
                                 runCatching { ShareUtils.shareFile(context, file, "application/pdf", "${sanitize(notebookTitle)}.pdf") }
                             }.onFailure { status = it.message ?: "No se pudo exportar" }
+                        }
+                    }
+                }
+                ShareOption(Icons.Rounded.Image, "Exportar página a PNG", "Imagen de la página actual") {
+                    if (!busy) {
+                        val target = pages.getOrNull(currentPageIndex) ?: pages.firstOrNull()
+                        if (target == null) {
+                            status = "No hay páginas para exportar"
+                        } else {
+                            busy = true
+                            status = "Generando PNG…"
+                            scope.launch {
+                                val res = withContext(Dispatchers.IO) {
+                                    runCatching { pdfStore.exportPagePng(notebookTitle, target, currentPageIndex) }
+                                }
+                                busy = false
+                                res.onSuccess { file ->
+                                    status = "PNG exportado"
+                                    runCatching { ShareUtils.shareFile(context, file, "image/png", file.name) }
+                                }.onFailure { status = it.message ?: "No se pudo exportar" }
+                            }
                         }
                     }
                 }

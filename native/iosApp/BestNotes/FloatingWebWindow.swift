@@ -39,7 +39,7 @@ struct FloatingWebWindow: View {
                             .foregroundColor(.white)
                             .frame(width: 30, height: 30)
                     }
-                    .accessibilityLabel("Cerrar ventana")
+                    .accessibilityLabel(Text("Cerrar ventana"))
                 }
                 .padding(.leading, 10)
                 .padding(.trailing, 4)

@@ -8,6 +8,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -46,6 +47,7 @@ import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Redo
+import androidx.compose.material.icons.rounded.RotateRight
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Stop
@@ -54,16 +56,18 @@ import androidx.compose.material.icons.rounded.TextFields
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Undo
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.SwapVert
 import androidx.compose.material.icons.rounded.ZoomIn
 import androidx.compose.material.icons.rounded.ZoomOut
+import androidx.compose.material.icons.rounded.ZoomOutMap
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -77,11 +81,22 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.isShiftPressed
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -91,12 +106,19 @@ import app.bestnotes.android.AudioPlayer
 import app.bestnotes.android.MediaUtils
 import app.bestnotes.android.PdfStore
 import app.bestnotes.android.Recorder
+import app.bestnotes.shared.a11y.pageAccessibilitySummary
 import app.bestnotes.shared.data.LibraryRepository
 import app.bestnotes.shared.data.TaskRepository
+import app.bestnotes.shared.i18n.AppStrings
 import app.bestnotes.shared.ink.RulerGuide
 import app.bestnotes.shared.ink.clampRuler
+import app.bestnotes.shared.ink.QUARTER_TURN
 import app.bestnotes.shared.ink.defaultRuler
+import app.bestnotes.shared.ink.rotateStrokes
+import app.bestnotes.shared.ink.scaleStrokes
+import app.bestnotes.shared.ink.selectionBounds
 import app.bestnotes.shared.model.AudioRecording
+import app.bestnotes.shared.model.EraserMode
 import app.bestnotes.shared.model.HIGHLIGHTERS
 import app.bestnotes.shared.model.HandwritingFont
 import app.bestnotes.shared.model.ImageItem
@@ -164,12 +186,19 @@ fun NotebookScreen(
     var recElapsed by remember { mutableIntStateOf(0) }
     var playingId by remember { mutableStateOf<String?>(null) }
     var floating by remember { mutableStateOf<FloatingTarget?>(null) }
+    var toolbarExpanded by remember { mutableStateOf(true) }
+    var toolbarBottom by remember { mutableStateOf(false) }
+    var infinite by remember(notebookId) { mutableStateOf(repository.library.notebooks[notebookId]?.infiniteCanvas == true) }
+    val language = settings.language
+    val quality = LocalQuality.current
+    val focusRequester = remember { FocusRequester() }
+    LaunchedEffect(Unit) { runCatching { focusRequester.requestFocus() } }
     val recorder = remember { Recorder(context) }
 
     val page = pages.getOrNull(pageIndex)
     val pageId = page?.id ?: "none"
-    var undoStack by remember(pageId) { mutableStateOf<List<List<InkStroke>>>(emptyList()) }
-    var redoStack by remember(pageId) { mutableStateOf<List<List<InkStroke>>>(emptyList()) }
+    var undoStack by remember(pageId) { mutableStateOf<List<Page>>(emptyList()) }
+    var redoStack by remember(pageId) { mutableStateOf<List<Page>>(emptyList()) }
 
     val pdfBitmap = remember(pageId, page?.pdfId, page?.pdfPage) {
         val p = page
@@ -218,29 +247,37 @@ fun NotebookScreen(
         onLibraryChanged()
     }
 
-    fun commitStrokes(next: List<InkStroke>, undoable: Boolean = true) {
+    val undoLimit = 40
+
+    /** Saves a page and records the previous snapshot, so every page edit can be undone. */
+    fun commitPage(next: Page, undoable: Boolean = true) {
         val current = pages.getOrNull(pageIndex) ?: return
         if (undoable) {
-            undoStack = undoStack + listOf(current.strokes)
+            undoStack = (undoStack + listOf(current)).takeLast(undoLimit)
             redoStack = emptyList()
         }
-        savePage(current.copy(strokes = next))
+        savePage(next)
+    }
+
+    fun commitStrokes(next: List<InkStroke>, undoable: Boolean = true) {
+        val current = pages.getOrNull(pageIndex) ?: return
+        commitPage(current.copy(strokes = next), undoable)
     }
 
     fun undo() {
         val current = pages.getOrNull(pageIndex) ?: return
         val prev = undoStack.lastOrNull() ?: return
-        redoStack = redoStack + listOf(current.strokes)
+        redoStack = (redoStack + listOf(current)).takeLast(undoLimit)
         undoStack = undoStack.dropLast(1)
-        savePage(current.copy(strokes = prev))
+        savePage(prev)
     }
 
     fun redo() {
         val current = pages.getOrNull(pageIndex) ?: return
         val next = redoStack.lastOrNull() ?: return
-        undoStack = undoStack + listOf(current.strokes)
+        undoStack = (undoStack + listOf(current)).takeLast(undoLimit)
         redoStack = redoStack.dropLast(1)
-        savePage(current.copy(strokes = next))
+        savePage(next)
     }
 
     fun chooseTool(next: Tool) {
@@ -266,14 +303,14 @@ fun NotebookScreen(
             height = h,
             src = dataUrl,
         )
-        savePage(current.copy(images = current.images + item))
+        commitPage(current.copy(images = current.images + item))
     }
 
     fun addSticker(emoji: String) {
         val current = pages.getOrNull(pageIndex) ?: return
         val (pw, ph) = pageSize(current.orientation)
         val item = StickerItem(id = newId(), x = pw / 2 - 55, y = ph / 2 - 55, emoji = emoji, size = 110.0)
-        savePage(current.copy(stickers = current.stickers + item))
+        commitPage(current.copy(stickers = current.stickers + item))
     }
 
     fun toggleRecording() {
@@ -289,7 +326,7 @@ fun NotebookScreen(
                     duration = result.second,
                     createdAt = System.currentTimeMillis(),
                 )
-                savePage(current.copy(recordings = (current.recordings ?: emptyList()) + rec))
+                commitPage(current.copy(recordings = (current.recordings ?: emptyList()) + rec))
             }
         } else {
             if (recorder.start()) {
@@ -307,7 +344,7 @@ fun NotebookScreen(
             AudioPlayer.stop()
             playingId = null
         }
-        savePage(current.copy(recordings = current.recordings?.filterNot { it.id == id }))
+        commitPage(current.copy(recordings = current.recordings?.filterNot { it.id == id }))
     }
 
     fun pageText(target: Page?): String {
@@ -337,7 +374,7 @@ fun NotebookScreen(
             color = settings.penColor,
             font = fontKey(settings.handwritingFont),
         )
-        savePage(current.copy(texts = current.texts + item))
+        commitPage(current.copy(texts = current.texts + item))
     }
 
     val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
@@ -355,7 +392,33 @@ fun NotebookScreen(
         if (granted) toggleRecording() else notice = "Activa el permiso de micrófono para grabar audio."
     }
 
-    Box(modifier = modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+            .focusRequester(focusRequester)
+            .focusable()
+            .onPreviewKeyEvent { event ->
+                if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                val ctrl = event.isCtrlPressed
+                if (!ctrl) return@onPreviewKeyEvent false
+                when {
+                    event.key == Key.Z && event.isShiftPressed -> { redo(); true }
+                    event.key == Key.Z -> { undo(); true }
+                    event.key == Key.Y -> { redo(); true }
+                    event.key == Key.P -> { chooseTool(Tool.PEN); true }
+                    event.key == Key.H -> { chooseTool(Tool.HIGHLIGHTER); true }
+                    event.key == Key.E -> { chooseTool(Tool.ERASER); true }
+                    event.key == Key.L -> { if (settings.enableLasso) chooseTool(Tool.LASSO); true }
+                    event.key == Key.T -> { chooseTool(Tool.TEXT); true }
+                    event.key == Key.Equals -> { zoom = (zoom + 0.25f).coerceAtMost(3f); true }
+                    event.key == Key.Minus -> { zoom = (zoom - 0.25f).coerceAtLeast(0.75f); true }
+                    event.key == Key.DirectionLeft -> { pageIndex = (pageIndex - 1).coerceAtLeast(0); true }
+                    event.key == Key.DirectionRight -> { pageIndex = (pageIndex + 1).coerceAtMost(max(0, pages.lastIndex)); true }
+                    else -> false
+                }
+            },
+    ) {
     Column(modifier = Modifier.fillMaxSize()) {
         // ── Header ──────────────────────────────────────────────────────────
         Surface(color = GnBlueDeep, contentColor = Color.White) {
@@ -375,6 +438,14 @@ fun NotebookScreen(
                 if (!compact) {
                     IconButton(onClick = { showSearch = true }) { Icon(Icons.Rounded.Search, contentDescription = "Buscar en el cuaderno") }
                 }
+                IconButton(onClick = {
+                    val next = !infinite
+                    repository.setInfiniteCanvas(notebookId, next)
+                    notebook = repository.library.notebooks[notebookId]
+                    infinite = next
+                    selectionIds = emptySet()
+                    onLibraryChanged()
+                }) { Icon(Icons.Rounded.ZoomOutMap, contentDescription = AppStrings.t(if (infinite) "canvas.paged" else "canvas.infinite", language)) }
                 IconButton(onClick = { showPages = true }) { Icon(Icons.Rounded.Description, contentDescription = "Páginas y papel") }
                 if (!compact) {
                     IconButton(onClick = { showShare = true }) { Icon(Icons.Rounded.Share, contentDescription = "Compartir y exportar") }
@@ -383,31 +454,51 @@ fun NotebookScreen(
             }
         }
 
-        // ── Tools row ───────────────────────────────────────────────────────
+        // ── Tools row (collapsible, dockable top or bottom) ─────────────────
+        val toolsBlock: @Composable () -> Unit = {
+        if (!toolbarExpanded) {
+            Surface(color = MaterialTheme.colorScheme.surface, tonalElevation = 2.dp) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    ToolButton(Icons.Rounded.ExpandMore, AppStrings.t("toolbar.expand", language), false) { toolbarExpanded = true }
+                    Text(
+                        AppStrings.t("toolbar.expand", language),
+                        fontSize = 11.5.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.clickable { toolbarExpanded = true },
+                    )
+                }
+            }
+        }
+        if (toolbarExpanded) {
         Surface(color = MaterialTheme.colorScheme.surface, tonalElevation = 2.dp) {
             Row(
                 modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 6.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                ToolButton(Icons.Rounded.Brush, "Bolígrafo", tool == Tool.PEN) { chooseTool(Tool.PEN) }
-                ToolButton(Icons.Rounded.Highlight, "Subrayador", tool == Tool.HIGHLIGHTER) { chooseTool(Tool.HIGHLIGHTER) }
-                ToolButton(Icons.Rounded.Backspace, "Borrador", tool == Tool.ERASER) { chooseTool(Tool.ERASER) }
-                if (settings.enableLasso) ToolButton(Icons.Rounded.Gesture, "Lazo", tool == Tool.LASSO) { chooseTool(Tool.LASSO) }
-                ToolButton(Icons.Rounded.TextFields, "Texto", tool == Tool.TEXT) { chooseTool(Tool.TEXT) }
-                if (settings.enableTape) ToolButton(Icons.Rounded.Layers, "Cinta", tool == Tool.TAPE) { chooseTool(Tool.TAPE) }
-                ToolButton(Icons.Rounded.FlashOn, "Puntero láser", tool == Tool.LASER) { chooseTool(Tool.LASER) }
-                ToolButton(Icons.Rounded.Image, "Insertar imagen", false) { imagePicker.launch("image/*") }
-                ToolButton(Icons.Rounded.EmojiEmotions, "Sticker", false) { showSticker = true }
-                ToolButton(Icons.Rounded.CameraAlt, "Cámara", false) { cameraLauncher.launch(null) }
-                ToolButton(Icons.Rounded.Straighten, if (ruler == null) "Regla" else "Ocultar regla", ruler != null) {
+                ToolButton(Icons.Rounded.ExpandLess, AppStrings.t("toolbar.collapse", language), false) { toolbarExpanded = false }
+                ToolButton(Icons.Rounded.SwapVert, AppStrings.t(if (toolbarBottom) "toolbar.dockTop" else "toolbar.dockBottom", language), toolbarBottom) { toolbarBottom = !toolbarBottom }
+                ToolButton(Icons.Rounded.Brush, AppStrings.t("tool.pen", language), tool == Tool.PEN) { chooseTool(Tool.PEN) }
+                ToolButton(Icons.Rounded.Highlight, AppStrings.t("tool.highlighter", language), tool == Tool.HIGHLIGHTER) { chooseTool(Tool.HIGHLIGHTER) }
+                ToolButton(Icons.Rounded.Backspace, AppStrings.t("tool.eraser", language), tool == Tool.ERASER) { chooseTool(Tool.ERASER) }
+                if (settings.enableLasso) ToolButton(Icons.Rounded.Gesture, AppStrings.t("tool.lasso", language), tool == Tool.LASSO) { chooseTool(Tool.LASSO) }
+                ToolButton(Icons.Rounded.TextFields, AppStrings.t("tool.text", language), tool == Tool.TEXT) { chooseTool(Tool.TEXT) }
+                if (settings.enableTape) ToolButton(Icons.Rounded.Layers, AppStrings.t("tool.tape", language), tool == Tool.TAPE) { chooseTool(Tool.TAPE) }
+                ToolButton(Icons.Rounded.FlashOn, AppStrings.t("tool.laser", language), tool == Tool.LASER) { chooseTool(Tool.LASER) }
+                ToolButton(Icons.Rounded.Image, AppStrings.t("tool.image", language), false) { imagePicker.launch("image/*") }
+                ToolButton(Icons.Rounded.EmojiEmotions, AppStrings.t("tool.sticker", language), false) { showSticker = true }
+                ToolButton(Icons.Rounded.CameraAlt, AppStrings.t("tool.camera", language), false) { cameraLauncher.launch(null) }
+                ToolButton(Icons.Rounded.Straighten, if (ruler == null) AppStrings.t("tool.ruler", language) else "Ocultar regla", ruler != null) {
                     ruler = if (ruler == null) {
                         val p = pages.getOrNull(pageIndex)
                         val (w, h) = if (p != null) pageSize(p.orientation) else pageSize(Orientation.PORTRAIT)
                         defaultRuler(w, h, settings.rulerUnit)
                     } else null
                 }
-                ToolButton(Icons.Rounded.Undo, "Deshacer", false, enabled = undoStack.isNotEmpty()) { undo() }
-                ToolButton(Icons.Rounded.Redo, "Rehacer", false, enabled = redoStack.isNotEmpty()) { redo() }
+                ToolButton(Icons.Rounded.Undo, AppStrings.t("tool.undo", language), false, enabled = undoStack.isNotEmpty()) { undo() }
+                ToolButton(Icons.Rounded.Redo, AppStrings.t("tool.redo", language), false, enabled = redoStack.isNotEmpty()) { redo() }
                 if (selectionIds.isNotEmpty()) {
                     ToolButton(Icons.Rounded.Delete, "Eliminar selección", true, tint = Color(0xFFD92D20)) {
                         val current = pages.getOrNull(pageIndex)
@@ -415,6 +506,21 @@ fun NotebookScreen(
                             commitStrokes(current.strokes.filterNot { it.id in selectionIds })
                             selectionIds = emptySet()
                         }
+                    }
+                    ToolButton(Icons.Rounded.RotateRight, "Girar selección 90°", false) {
+                        val current = pages.getOrNull(pageIndex) ?: return@ToolButton
+                        val b = selectionBounds(current.strokes, selectionIds) ?: return@ToolButton
+                        commitStrokes(rotateStrokes(current.strokes, selectionIds, QUARTER_TURN, b.x + b.w / 2.0, b.y + b.h / 2.0))
+                    }
+                    ToolButton(Icons.Rounded.ZoomIn, "Ampliar selección", false) {
+                        val current = pages.getOrNull(pageIndex) ?: return@ToolButton
+                        val b = selectionBounds(current.strokes, selectionIds) ?: return@ToolButton
+                        commitStrokes(scaleStrokes(current.strokes, selectionIds, 1.15, b.x + b.w / 2.0, b.y + b.h / 2.0))
+                    }
+                    ToolButton(Icons.Rounded.ZoomOut, "Reducir selección", false) {
+                        val current = pages.getOrNull(pageIndex) ?: return@ToolButton
+                        val b = selectionBounds(current.strokes, selectionIds) ?: return@ToolButton
+                        commitStrokes(scaleStrokes(current.strokes, selectionIds, 1.0 / 1.15, b.x + b.w / 2.0, b.y + b.h / 2.0))
                     }
                 }
                 ToolButton(
@@ -460,6 +566,10 @@ fun NotebookScreen(
                 }
             }
         }
+
+        } // toolbarExpanded
+        } // toolsBlock
+        if (!toolbarBottom) toolsBlock()
 
         // ── Recordings and recording status ─────────────────────────────────
         val recs = page?.recordings.orEmpty()
@@ -514,6 +624,27 @@ fun NotebookScreen(
             Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                 Text("Esta página no está disponible.")
             }
+        } else if (infinite) {
+            InfiniteInkCanvas(
+                page = page,
+                tool = tool,
+                penColor = settings.penColor,
+                penWidth = settings.penWidth,
+                penStyle = settings.penStyle,
+                pressureSensitivity = settings.penPressure,
+                lineStyle = settings.penLineStyle,
+                highlighterColor = settings.highlighterColor,
+                highlighterWidth = settings.highlighterWidth,
+                eraserMode = settings.eraserMode,
+                palmRejection = settings.palmRejection,
+                backgroundImage = pdfBitmap,
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .background(MaterialTheme.colorScheme.background)
+                    .semantics { contentDescription = pageAccessibilitySummary(page, language) },
+                onStrokesCommit = { next -> commitStrokes(next) },
+            )
         } else {
             val (pw, ph) = pageSize(page.orientation)
             BoxWithConstraints(
@@ -534,8 +665,9 @@ fun NotebookScreen(
                     Box(
                         modifier = Modifier
                             .size(pageWidth, pageHeight)
-                            .shadow(6.dp, RectangleShape)
-                            .clip(RectangleShape),
+                            .then(if (quality.shadows) Modifier.shadow(6.dp, RectangleShape) else Modifier)
+                            .clip(RectangleShape)
+                            .semantics { contentDescription = pageAccessibilitySummary(page, language) },
                     ) {
                         InkCanvas(
                             page = page,
@@ -552,6 +684,7 @@ fun NotebookScreen(
                             selectionIds = selectionIds,
                             palmRejection = settings.palmRejection,
                             shapeRecognition = settings.shapeRecognition,
+                            eraserMode = settings.eraserMode,
                             backgroundImage = pdfBitmap,
                             modifier = Modifier.fillMaxSize(),
                             onStrokesCommit = { next -> commitStrokes(next) },
@@ -613,6 +746,7 @@ fun NotebookScreen(
                 }
             }
         }
+        if (toolbarBottom) toolsBlock()
     }
         floating?.let { target ->
             FloatingWebWindow(target = target, onClose = { floating = null })
@@ -649,7 +783,7 @@ fun NotebookScreen(
     }
 
     if (showShare) {
-        ShareDialog(notebookTitle = nb.title, pages = pages, pdfStore = pdfStore, onDismiss = { showShare = false })
+        ShareDialog(notebookTitle = nb.title, pages = pages, pdfStore = pdfStore, currentPageIndex = pageIndex, onDismiss = { showShare = false })
     }
 
     if (showPages) {
@@ -673,7 +807,7 @@ fun NotebookScreen(
             },
             onChangePaper = { paper, bg, orientation ->
                 val current = pages.getOrNull(pageIndex) ?: return@PagesDialog
-                savePage(current.copy(paper = paper, background = bg, orientation = orientation))
+                commitPage(current.copy(paper = paper, background = bg, orientation = orientation))
             },
             onDismiss = { showPages = false },
         )
@@ -766,7 +900,7 @@ fun NotebookScreen(
                                         color = settings.penColor,
                                         font = fontKey(settings.handwritingFont),
                                     )
-                                    savePage(current.copy(texts = current.texts + item))
+                                    commitPage(current.copy(texts = current.texts + item))
                                 }
                                 pendingTextPoint = null
                             },
@@ -880,6 +1014,18 @@ private fun PenSettingsDialog(
                     }
                     PenChip("Puntos", settings.penLineStyle == StrokeLineStyle.DOTTED) {
                         onChange(settings.copy(penLineStyle = StrokeLineStyle.DOTTED))
+                    }
+                }
+
+                Spacer(Modifier.height(10.dp))
+                Text("Borrador", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.height(6.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    PenChip("Por trazo", settings.eraserMode == EraserMode.STROKE) {
+                        onChange(settings.copy(eraserMode = EraserMode.STROKE))
+                    }
+                    PenChip("Por píxel", settings.eraserMode == EraserMode.PIXEL) {
+                        onChange(settings.copy(eraserMode = EraserMode.PIXEL))
                     }
                 }
 

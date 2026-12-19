@@ -25,8 +25,10 @@ struct NotebookData: Codable, Identifiable, Hashable {
     var lastOpenedAt: Int64 = 0
     var pageIds: [String] = []
     var pdfOutline: [PdfOutlineEntryData]? = nil
+    /// Free infinite canvas per notebook instead of fixed pages.
+    var infiniteCanvas: Bool = false
 
-    init(id: String, title: String, cover: CoverSpec, favorite: Bool = false, folderId: String? = nil, createdAt: Int64 = 0, updatedAt: Int64 = 0, lastOpenedAt: Int64 = 0, pageIds: [String] = [], pdfOutline: [PdfOutlineEntryData]? = nil) {
+    init(id: String, title: String, cover: CoverSpec, favorite: Bool = false, folderId: String? = nil, createdAt: Int64 = 0, updatedAt: Int64 = 0, lastOpenedAt: Int64 = 0, pageIds: [String] = [], pdfOutline: [PdfOutlineEntryData]? = nil, infiniteCanvas: Bool = false) {
         self.id = id
         self.title = title
         self.cover = cover
@@ -37,10 +39,11 @@ struct NotebookData: Codable, Identifiable, Hashable {
         self.lastOpenedAt = lastOpenedAt
         self.pageIds = pageIds
         self.pdfOutline = pdfOutline
+        self.infiniteCanvas = infiniteCanvas
     }
 
     enum CodingKeys: String, CodingKey {
-        case id, title, cover, favorite, folderId, createdAt, updatedAt, lastOpenedAt, pageIds, pdfOutline
+        case id, title, cover, favorite, folderId, createdAt, updatedAt, lastOpenedAt, pageIds, pdfOutline, infiniteCanvas
     }
 
     init(from decoder: Decoder) throws {
@@ -55,6 +58,7 @@ struct NotebookData: Codable, Identifiable, Hashable {
         lastOpenedAt = try c.decodeIfPresent(Int64.self, forKey: .lastOpenedAt) ?? 0
         pageIds = try c.decodeIfPresent([String].self, forKey: .pageIds) ?? []
         pdfOutline = try c.decodeIfPresent([PdfOutlineEntryData].self, forKey: .pdfOutline)
+        infiniteCanvas = try c.decodeIfPresent(Bool.self, forKey: .infiniteCanvas) ?? false
     }
 }
 
@@ -101,6 +105,10 @@ struct StrokePointData: Codable, Hashable {
     var x: Double
     var y: Double
     var p: Double? = nil
+    /// Stylus tilt in radians from the surface normal (0 = upright, π/2 = flat).
+    var tilt: Double? = nil
+    /// Sample timestamp in milliseconds (PencilKit time offset inside the stroke).
+    var t: Int64? = nil
 }
 
 /// Shared vector stroke format (same JSON as the Kotlin `InkStroke` model).

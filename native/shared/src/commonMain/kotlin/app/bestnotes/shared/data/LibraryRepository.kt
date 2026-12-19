@@ -289,4 +289,23 @@ class LibraryRepository(
     }
 
     fun pageSizeFor(page: Page): Pair<Double, Double> = pageSize(page.orientation)
+
+    /** Switches a notebook between fixed pages and the free infinite canvas. */
+    fun setInfiniteCanvas(notebookId: String, enabled: Boolean): Notebook? {
+        val nb = library.notebooks[notebookId] ?: return null
+        val updated = nb.copy(infiniteCanvas = enabled, updatedAt = clock())
+        persist(library.copy(notebooks = library.notebooks + (notebookId to updated)))
+        return updated
+    }
+
+    /** Moves a page inside the notebook order (drag and drop in the pages panel). */
+    fun reorderPage(notebookId: String, from: Int, to: Int): Boolean {
+        val nb = library.notebooks[notebookId] ?: return false
+        val ids = nb.pageIds.toMutableList()
+        if (from !in ids.indices || to !in ids.indices || from == to) return false
+        val moved = ids.removeAt(from)
+        ids.add(to, moved)
+        persist(library.copy(notebooks = library.notebooks + (notebookId to nb.copy(pageIds = ids, updatedAt = clock()))))
+        return true
+    }
 }

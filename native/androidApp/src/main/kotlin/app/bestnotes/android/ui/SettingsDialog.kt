@@ -26,13 +26,11 @@ import androidx.compose.material.icons.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
-import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -163,6 +161,19 @@ fun SettingsDialog(
                                 ChoiceChip("Oscuro", settings.theme == ThemeMode.DARK) {
                                     onSettingsChange(settings.copy(theme = ThemeMode.DARK))
                                 }
+                            }
+                            SectionTitle("Idioma")
+                            ChipRow {
+                                ChoiceChip("Español", settings.language == "es") {
+                                    onSettingsChange(settings.copy(language = "es"))
+                                }
+                                ChoiceChip("English", settings.language == "en") {
+                                    onSettingsChange(settings.copy(language = "en"))
+                                }
+                            }
+                            SectionTitle("Accesibilidad")
+                            ToggleRow("Alto contraste", settings.highContrast) {
+                                onSettingsChange(settings.copy(highContrast = it))
                             }
                             SectionTitle("Funciones")
                             SettingsRow(

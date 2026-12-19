@@ -32,9 +32,16 @@ import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.input.pointer.pointerInteropFilter
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalView
+import app.bestnotes.shared.ink.InputKind
+import app.bestnotes.shared.ink.InputSample
+import app.bestnotes.shared.ink.PalmGuard
 import app.bestnotes.shared.ink.RulerGuide
+import app.bestnotes.shared.ink.catmullRomSegments
 import app.bestnotes.shared.ink.clampRuler
 import app.bestnotes.shared.ink.distanceToStroke
+import app.bestnotes.shared.ink.eraseStrokesBySegment
+import app.bestnotes.shared.ink.isPalmTouch
 import app.bestnotes.shared.ink.lineDashPattern
 import app.bestnotes.shared.ink.penWidthFactor
 import app.bestnotes.shared.ink.polygonSelect
@@ -48,6 +55,9 @@ import app.bestnotes.shared.ink.rulerSnapPoint
 import app.bestnotes.shared.ink.recognizeShape
 import app.bestnotes.shared.ink.selectionBounds
 import app.bestnotes.shared.ink.stabilizePoint
+import app.bestnotes.shared.ink.syntheticFingerPressure
+import app.bestnotes.shared.ink.translateStrokes
+import app.bestnotes.shared.model.EraserMode
 import app.bestnotes.shared.model.InkStroke
 import app.bestnotes.shared.model.Page
 import app.bestnotes.shared.model.PaperColor
@@ -83,6 +93,11 @@ private class DragState {
     var lastMove: Point? = null
     var rulerStart: RulerGuide? = null
     var lastRulerPoint: Point? = null
+    var lastErasePoint: Point? = null
+    var stylusSeenAt: Long? = null
+    var lastRawPoint: Point? = null
+    /** Area + speed palm guard for finger writing without a stylus. */
+    val guard = PalmGuard()
 }
 
 @Composable
@@ -101,6 +116,7 @@ fun InkCanvas(
     selectionIds: Set<String>,
     palmRejection: Boolean,
     shapeRecognition: Boolean = false,
+    eraserMode: EraserMode = EraserMode.STROKE,
     backgroundImage: ImageBitmap? = null,
     modifier: Modifier = Modifier,
     onStrokesCommit: (List<InkStroke>) -> Unit,
@@ -114,6 +130,7 @@ fun InkCanvas(
     var activeStroke by remember(page.id) { mutableStateOf<InkStroke?>(null) }
     var lassoPolygon by remember(page.id) { mutableStateOf<List<Point>>(emptyList()) }
     val drag = remember(page.id) { DragState() }
+    val view = LocalView.current
     val imageBitmaps = remember(page.images) {
         page.images.associate { item -> item.id to MediaUtils.dataUrlToBitmap(item.src, 900)?.asImageBitmap() }
     }
@@ -136,6 +153,43 @@ fun InkCanvas(
         }
     }
 
+    fun inputKind(event: MotionEvent, index: Int): InputKind = when (event.getToolType(index)) {
+        MotionEvent.TOOL_TYPE_STYLUS -> InputKind.STYLUS
+        MotionEvent.TOOL_TYPE_ERASER -> InputKind.ERASER
+        else -> InputKind.FINGER
+    }
+
+    fun tiltFor(event: MotionEvent, index: Int): Double? =
+        if (event.getToolType(index) == MotionEvent.TOOL_TYPE_STYLUS) {
+            event.getAxisValue(MotionEvent.AXIS_TILT, index).toDouble().coerceIn(0.0, Math.PI / 2.0)
+        } else null
+
+    fun pointerPoint(event: MotionEvent, index: Int, p: Point): Point {
+        val kind = inputKind(event, index)
+        val pressure = if (kind == InputKind.FINGER) 0.6 else clampPressure(event.getPressure(index))
+        return Point(p.x, p.y, pressure, tiltFor(event, index), event.eventTime.takeIf { it > 0L })
+    }
+
+    fun sampleFor(
+        event: MotionEvent,
+        index: Int,
+        p: Point,
+        timeMs: Long,
+        pressure: Float,
+        tilt: Double?,
+    ): InputSample {
+        val kind = inputKind(event, index)
+        return InputSample(
+            x = p.x,
+            y = p.y,
+            kind = kind,
+            pressure = if (kind == InputKind.FINGER) null else clampPressure(pressure),
+            tilt = tilt,
+            timeMs = timeMs,
+            size = event.getSize(index).toDouble(),
+        )
+    }
+
     fun inRulerGrip(guide: RulerGuide, p: Point): Boolean {
         val a = rulerAxes(guide)
         val dx = p.x - guide.x
@@ -156,6 +210,19 @@ fun InkCanvas(
             drag.eraseChanged = true
             if (selectionIds.isNotEmpty()) {
                 val left = filtered.map { it.id }.toSet()
+                if (selectionIds.any { it !in left }) onSelectionChange(selectionIds.filter { it in left }.toSet())
+            }
+        }
+    }
+
+    /** Vector pixel eraser: removes samples inside the eraser path and splits the stroke. */
+    fun erasePixelSegment(a: Point, b: Point) {
+        val next = eraseStrokesBySegment(draftStrokes, a, b, 16.0) { newId() }
+        if (next !== draftStrokes) {
+            draftStrokes = next
+            drag.eraseChanged = true
+            if (selectionIds.isNotEmpty()) {
+                val left = next.map { it.id }.toSet()
                 if (selectionIds.any { it !in left }) onSelectionChange(selectionIds.filter { it in left }.toSet())
             }
         }
@@ -197,8 +264,25 @@ fun InkCanvas(
         )
     }
 
-    fun appendSample(raw: Point, kind: Tool) {
+    fun appendSample(sample: InputSample, kind: Tool) {
         val current = drag.active ?: return
+        // Paged canvas: the same area + speed guard as the infinite canvas. A steady finger
+        // stroke stays under the palm size and speed rules, so writing with a finger keeps working.
+        if (palmRejection && drag.guard.reject(sample, drag.stylusSeenAt)) return
+        val previousRaw = drag.lastRawPoint
+        val sampleTime = sample.timeMs.takeIf { it > 0L }
+        val pVal = when (sample.kind) {
+            InputKind.STYLUS, InputKind.ERASER -> sample.pressure?.coerceIn(0.0, 1.0) ?: 0.6
+            InputKind.FINGER -> {
+                val prevTime = previousRaw?.t
+                if (previousRaw != null && prevTime != null && sampleTime != null && sampleTime > prevTime) {
+                    val speed = hypot(sample.x - previousRaw.x, sample.y - previousRaw.y) / (sampleTime - prevTime).toDouble()
+                    syntheticFingerPressure(speed)
+                } else 0.6
+            }
+        }
+        val raw = Point(sample.x, sample.y, pVal, sample.tilt, sampleTime)
+        drag.lastRawPoint = raw
         val guide = ruler
         val edge = drag.rulerEdge
         val width = current.width
@@ -206,10 +290,10 @@ fun InkCanvas(
             rulerSnapPoint(guide, raw, edge, kind == Tool.PEN && penStyle == PenStyle.BRUSH, width)
         } else raw
         val next = if (guide != null && edge != null) {
-            mapped
+            Point(mapped.x, mapped.y, raw.p, raw.tilt, raw.t)
         } else {
             val prev = drag.lastPoint ?: mapped
-            stabilizePoint(prev, mapped, stabilization).let { Point(it.x, it.y, mapped.p) }
+            stabilizePoint(prev, mapped, stabilization).let { Point(it.x, it.y, raw.p, raw.tilt, raw.t) }
         }
         val last = current.points.lastOrNull()
         if (last != null && hypot(next.x - last.x, next.y - last.y) < 0.6) return
@@ -222,9 +306,17 @@ fun InkCanvas(
     fun handleDown(event: MotionEvent): Boolean {
         if (event.pointerCount > 1) return false
         val toolType = event.getToolType(0)
-        // 5 is the palm tool type reported by some stylus stacks.
-        if (palmRejection && (toolType == 5 || toolType == MotionEvent.TOOL_TYPE_UNKNOWN && event.pointerCount > 1)) return false
+        val kind = inputKind(event, 0)
+        if (kind == InputKind.STYLUS || kind == InputKind.ERASER) drag.stylusSeenAt = event.eventTime
         val p = toPage(event.x, event.y)
+        drag.guard.reset()
+        if (palmRejection) {
+            // 5 is the palm tool type reported by some stylus stacks.
+            if (toolType == 5) return false
+            val sample = sampleFor(event, 0, p, event.eventTime, event.getPressure(0), tiltFor(event, 0))
+            if (isPalmTouch(sample, stylusSeenAtMs = drag.stylusSeenAt, strokeInProgress = drag.mode == Mode.DRAW)) return false
+            if (drag.guard.reject(sample, stylusSeenAtMs = drag.stylusSeenAt, strokeInProgress = drag.mode == Mode.DRAW)) return false
+        }
         val effTool = if (toolType == MotionEvent.TOOL_TYPE_ERASER) Tool.ERASER else tool
 
         if (ruler != null && inRulerGrip(ruler, p) && effTool != Tool.ERASER) {
@@ -238,7 +330,8 @@ fun InkCanvas(
             Tool.ERASER -> {
                 drag.mode = Mode.ERASE
                 drag.eraseChanged = false
-                eraseAt(p)
+                drag.lastErasePoint = p
+                if (eraserMode == EraserMode.PIXEL) erasePixelSegment(p, p) else eraseAt(p)
             }
 
             Tool.LASSO -> {
@@ -267,11 +360,13 @@ fun InkCanvas(
                 val onRuler = guide != null && rulerContains(guide, p, 6.0)
                 val edge = if (guide != null && onRuler) rulerNearestEdge(guide, p) else null
                 drag.rulerEdge = edge
-                val start = if (guide != null && edge != null) {
+                val rawStart = if (guide != null && edge != null) {
                     rulerSnapPoint(guide, p, edge, effTool == Tool.PEN && penStyle == PenStyle.BRUSH, downWidth)
                 } else {
-                    Point(p.x, p.y, if (toolType == MotionEvent.TOOL_TYPE_STYLUS) clampPressure(event.pressure) else 0.6)
+                    p
                 }
+                val start = pointerPoint(event, 0, rawStart)
+                drag.lastRawPoint = start
                 val base = makeStroke(effTool, start)
                 drag.mode = Mode.DRAW
                 drag.active = base
@@ -299,17 +394,33 @@ fun InkCanvas(
                     "laser" -> Tool.LASER
                     else -> Tool.PEN
                 }
+                val tilt = tiltFor(event, 0)
                 for (h in 0 until event.historySize) {
                     val p = toPage(event.getHistoricalX(h), event.getHistoricalY(h))
-                    appendSample(Point(p.x, p.y, pressureFor(event, 0)), kind)
+                    val sample = sampleFor(event, 0, p, event.getHistoricalEventTime(h), event.getHistoricalPressure(h), tilt)
+                    appendSample(sample, kind)
                 }
                 val p = toPage(event.x, event.y)
-                appendSample(Point(p.x, p.y, pressureFor(event, 0)), kind)
+                appendSample(sampleFor(event, 0, p, event.eventTime, event.getPressure(0), tilt), kind)
             }
 
             Mode.ERASE -> {
                 val p = toPage(event.x, event.y)
-                eraseAt(p)
+                if (eraserMode == EraserMode.PIXEL) {
+                    var prev = drag.lastErasePoint ?: p
+                    for (h in 0 until event.historySize) {
+                        val hp = toPage(event.getHistoricalX(h), event.getHistoricalY(h))
+                        erasePixelSegment(prev, hp)
+                        prev = hp
+                    }
+                    erasePixelSegment(prev, p)
+                    drag.lastErasePoint = p
+                } else {
+                    for (h in 0 until event.historySize) {
+                        eraseAt(toPage(event.getHistoricalX(h), event.getHistoricalY(h)))
+                    }
+                    eraseAt(p)
+                }
             }
 
             Mode.LASSO -> {
@@ -327,12 +438,7 @@ fun InkCanvas(
                 val dx = p.x - last.x
                 val dy = p.y - last.y
                 if (dx != 0.0 || dy != 0.0) {
-                    val ids = drag.moveIds
-                    draftStrokes = draftStrokes.map { stroke ->
-                        if (stroke.id in ids) {
-                            stroke.copy(points = stroke.points.map { Point(it.x + dx, it.y + dy, it.p) })
-                        } else stroke
-                    }
+                    draftStrokes = translateStrokes(draftStrokes, drag.moveIds, dx, dy)
                     drag.lastMove = p
                 }
             }
@@ -390,6 +496,8 @@ fun InkCanvas(
         drag.rulerEdge = null
         drag.moveBefore = null
         drag.lastPoint = null
+        drag.lastErasePoint = null
+        drag.lastRawPoint = null
     }
 
     fun cancel() {
@@ -400,6 +508,8 @@ fun InkCanvas(
         drag.lasso = mutableListOf()
         drag.moveBefore?.let { draftStrokes = it }
         drag.moveBefore = null
+        drag.lastErasePoint = null
+        drag.lastRawPoint = null
         draftStrokes = page.strokes
     }
 
@@ -409,6 +519,11 @@ fun InkCanvas(
                 if (size.width > 0 && pageW > 0) pxScale = size.width / pageW.toFloat()
             }
             .pointerInteropFilter { event ->
+                val pointerTool = event.getToolType(0)
+                if (pointerTool == MotionEvent.TOOL_TYPE_STYLUS || pointerTool == MotionEvent.TOOL_TYPE_ERASER) {
+                    // Low-latency path for active styluses: deliver samples without batching.
+                    view.requestUnbufferedDispatch(event)
+                }
                 when (event.actionMasked) {
                     MotionEvent.ACTION_DOWN -> {
                         val handled = handleDown(event)
@@ -526,7 +641,7 @@ private fun DrawScope.drawPaper(page: Page, pageW: Float, pageH: Float) {
     }
 }
 
-private fun paperBackground(color: PaperColor): Color = when (color) {
+internal fun paperBackground(color: PaperColor): Color = when (color) {
     PaperColor.WHITE -> Color(0xFFFFFFFF)
     PaperColor.IVORY -> Color(0xFFFBF7EE)
     PaperColor.YELLOW -> Color(0xFFFFF6CC)
@@ -534,7 +649,7 @@ private fun paperBackground(color: PaperColor): Color = when (color) {
     PaperColor.DARK -> Color(0xFF1F2226)
 }
 
-private fun DrawScope.drawInkStroke(stroke: InkStroke) {
+internal fun DrawScope.drawInkStroke(stroke: InkStroke) {
     val pts = stroke.points
     if (pts.isEmpty()) return
     val color = parseColor(stroke.color).copy(alpha = stroke.opacity.toFloat().coerceIn(0f, 1f))
@@ -566,22 +681,40 @@ private fun DrawScope.drawInkStroke(stroke: InkStroke) {
         return
     }
 
-    // Pressure-sensitive fountain / brush: each segment uses its own width.
+    // Pressure-sensitive fountain / brush: smooth curve, width from pressure.
     if (pts.size == 1) {
         val w = stroke.width * penWidthFactor(style, pts[0].p, sensitivity)
         drawCircle(color, radius = (w / 2).toFloat(), center = Offset(pts[0].x.toFloat(), pts[0].y.toFloat()))
         return
     }
-    for (i in 1 until pts.size) {
-        val a = pts[i - 1]
-        val b = pts[i]
-        val w = stroke.width * penWidthFactor(style, (a.p ?: b.p), sensitivity)
-        drawLine(
+    val factors = pts.map { penWidthFactor(style, it.p, sensitivity) }
+    val minFactor = factors.min()
+    val maxFactor = factors.max()
+    if (maxFactor - minFactor < 0.03) {
+        // Finger strokes and steady pens have a nearly constant width: one smooth path.
+        val w = stroke.width * (minFactor + maxFactor) / 2.0
+        drawPath(
+            path = buildSmoothPath(pts),
             color = color,
-            start = Offset(a.x.toFloat(), a.y.toFloat()),
-            end = Offset(b.x.toFloat(), b.y.toFloat()),
-            strokeWidth = w.toFloat(),
-            cap = StrokeCap.Round,
+            style = Stroke(width = w.toFloat(), cap = StrokeCap.Round, join = StrokeJoin.Round),
+        )
+        return
+    }
+    for (seg in catmullRomSegments(pts)) {
+        val avg = ((seg.start.p ?: 0.6) + (seg.end.p ?: 0.6)) / 2.0
+        val w = stroke.width * penWidthFactor(style, avg, sensitivity)
+        val segPath = Path().apply {
+            moveTo(seg.start.x.toFloat(), seg.start.y.toFloat())
+            cubicTo(
+                seg.control1.x.toFloat(), seg.control1.y.toFloat(),
+                seg.control2.x.toFloat(), seg.control2.y.toFloat(),
+                seg.end.x.toFloat(), seg.end.y.toFloat(),
+            )
+        }
+        drawPath(
+            path = segPath,
+            color = color,
+            style = Stroke(width = w.toFloat(), cap = StrokeCap.Round, join = StrokeJoin.Round),
         )
     }
 }
@@ -594,19 +727,18 @@ private fun buildSmoothPath(points: List<Point>): Path {
         path.lineTo(first.x.toFloat() + 0.01f, first.y.toFloat())
         return path
     }
-    for (i in 1 until points.size - 1) {
-        val mid = Point((points[i].x + points[i + 1].x) / 2.0, (points[i].y + points[i + 1].y) / 2.0)
-        path.quadraticBezierTo(
-            points[i].x.toFloat(), points[i].y.toFloat(),
-            mid.x.toFloat(), mid.y.toFloat(),
+    // Catmull-Rom → cubic Bézier: the curve passes through every stored sample.
+    for (seg in catmullRomSegments(points)) {
+        path.cubicTo(
+            seg.control1.x.toFloat(), seg.control1.y.toFloat(),
+            seg.control2.x.toFloat(), seg.control2.y.toFloat(),
+            seg.end.x.toFloat(), seg.end.y.toFloat(),
         )
     }
-    val last = points.last()
-    path.lineTo(last.x.toFloat(), last.y.toFloat())
     return path
 }
 
-private fun DrawScope.drawPageTexts(page: Page) {
+internal fun DrawScope.drawPageTexts(page: Page) {
     if (page.texts.isEmpty() && page.stickers.isEmpty()) return
     val canvas = drawContext.canvas.nativeCanvas
     for (item in page.texts) {

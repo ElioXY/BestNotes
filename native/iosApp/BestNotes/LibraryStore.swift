@@ -1,12 +1,18 @@
 import Foundation
 import SwiftUI
+import UIKit
 import Shared
 
 /// Native library store with the same JSON shape as the shared Kotlin module.
 /// Uses the linked KMP framework for IDs and last-writer-wins merge with tombstones.
 final class LibraryStore: ObservableObject {
     @Published var library = LibraryData()
+    /// True when the last SQLite write failed (for example a full disk); the old copy is kept.
+    @Published var saveFailed = false
     private let fileURL: URL
+    private let db: SQLiteDocumentStore
+    private var pendingSave: DispatchWorkItem?
+    private var resignObserver: NSObjectProtocol?
 
     init() {
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
@@ -14,7 +20,26 @@ final class LibraryStore: ObservableObject {
         let dir = base.appendingPathComponent("BestNotes", isDirectory: true)
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         fileURL = dir.appendingPathComponent("library.json")
+        db = SQLiteDocumentStore(url: dir.appendingPathComponent("bestnotes.sqlite"))
         load()
+        // Flush the 500 ms debounce when the user leaves the app or the screen locks.
+        resignObserver = NotificationCenter.default.addObserver(
+            forName: UIApplication.willResignActiveNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            self?.flushPendingSave()
+        }
+    }
+
+    deinit {
+        if let resignObserver {
+            NotificationCenter.default.removeObserver(resignObserver)
+        }
+        pendingSave?.cancel()
+        if pendingSave != nil {
+            save()
+        }
     }
 
     private func now() -> Int64 {
@@ -26,14 +51,43 @@ final class LibraryStore: ObservableObject {
     }
 
     private func load() {
+        if let json = db.read("library"),
+           let data = json.data(using: .utf8),
+           let decoded = try? JSONDecoder().decode(LibraryData.self, from: data) {
+            library = decoded
+            return
+        }
+        // One-time migration from the old JSON file into SQLite.
         guard let data = try? Data(contentsOf: fileURL),
               let decoded = try? JSONDecoder().decode(LibraryData.self, from: data) else { return }
         library = decoded
+        if let json = String(data: data, encoding: .utf8), db.write("library", json) {
+            try? FileManager.default.removeItem(at: fileURL)
+        }
     }
 
     private func save() {
+        pendingSave?.cancel()
+        pendingSave = nil
         guard let data = try? JSONEncoder().encode(library) else { return }
-        try? data.write(to: fileURL, options: .atomic)
+        let json = String(decoding: data, as: UTF8.self)
+        let ok = db.write("library", json)
+        if saveFailed == ok {
+            saveFailed = !ok
+        }
+    }
+
+    /// Coalesces the many page updates written while a PencilKit stroke is in progress.
+    private func scheduleSave() {
+        pendingSave?.cancel()
+        let work = DispatchWorkItem { [weak self] in self?.save() }
+        pendingSave = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5, execute: work)
+    }
+
+    func flushPendingSave() {
+        guard pendingSave != nil else { return }
+        save()
     }
 
     func sortedNotebooks() -> [NotebookData] {
@@ -109,6 +163,15 @@ final class LibraryStore: ObservableObject {
         return notebook
     }
 
+    /// Switches a notebook between fixed pages and the free infinite canvas.
+    func setInfiniteCanvas(_ id: String, _ enabled: Bool) {
+        guard var nb = library.notebooks[id] else { return }
+        nb.infiniteCanvas = enabled
+        nb.updatedAt = now()
+        library.notebooks[id] = nb
+        save()
+    }
+
     func openNotebook(_ id: String) {
         guard var nb = library.notebooks[id] else { return }
         nb.lastOpenedAt = now()
@@ -157,7 +220,7 @@ final class LibraryStore: ObservableObject {
         }
         var copy = nb
         copy.id = sharedId()
-        copy.title = "\(nb.title) copia"
+        copy.title = nb.title + " " + L("copia")
         copy.createdAt = stamp
         copy.updatedAt = stamp
         copy.lastOpenedAt = stamp
@@ -230,7 +293,7 @@ final class LibraryStore: ObservableObject {
             owner.updatedAt = clean.updatedAt
             library.notebooks[owner.id] = owner
         }
-        save()
+        scheduleSave()
     }
 
     // MARK: - Folders

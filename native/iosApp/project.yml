@@ -8,8 +8,8 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.9"
-    MARKETING_VERSION: "2.1.0"
-    CURRENT_PROJECT_VERSION: "210"
+    MARKETING_VERSION: "2.2.0"
+    CURRENT_PROJECT_VERSION: "220"
 
 targets:
   BestNotes:
@@ -45,8 +45,10 @@ targets:
       path: BestNotes/Info.plist
       properties:
         CFBundleDisplayName: BestNotes
-        CFBundleShortVersionString: "2.1.0"
-        CFBundleVersion: "210"
+        CFBundleShortVersionString: "2.2.0"
+        CFBundleVersion: "220"
+        CFBundleDevelopmentRegion: es
+        CFBundleLocalizations: [es, en]
         UILaunchScreen: {}
         NSMicrophoneUsageDescription: "BestNotes usa el micrófono para grabar clases y notas de voz en tus páginas."
         NSCameraUsageDescription: "BestNotes usa la cámara para añadir fotos de apuntes o pizarra a tus páginas."

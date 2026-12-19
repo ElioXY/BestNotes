@@ -145,32 +145,34 @@ jobs:
       - name: Create or update GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          name: BestNotes 2.1.0 (nativo)
+          name: BestNotes 2.2.0 (nativo)
           body: |
-            ## BestNotes 2.1.0 nativo
+            ## BestNotes 2.2.0 nativo
 
             Apps nativas para Android e iOS. La interfaz usa Jetpack Compose y SwiftUI; no usa HTML/CSS.
 
             ### Archivos
-            - `BestNotes-android.apk`: app Android firmada (Android 8 o superior). Instálala directamente.
-            - `BestNotes-unsigned.ipa`: app iOS sin firmar (iOS 16 o superior). Fírmala con tu Apple ID usando Sideloadly, AltStore o Xcode.
+            - `BestNotes-android.apk`: app Android firmada (Android 10 o superior). Instálala directamente.
+            - `BestNotes-unsigned.ipa`: app iOS sin firmar (iPadOS 16 o superior). Fírmala con tu Apple ID usando Sideloadly, AltStore o Xcode.
 
-            ### Novedades 2.1.0
-            - El framework KMP `Shared` está enlazado en iOS: IDs, fusión de sincronización y reconocimiento de formas usan la lógica Kotlin compartida.
-            - Tinta entre plataformas: los trazos de PencilKit se guardan como vectores compartidos y se ven en Android; los trazos de Android se dibujan en iOS.
-            - Navegador y YouTube en una ventana nativa flotante, movible y redimensionable dentro de la app.
-            - Vista dividida para abrir dos cuadernos a la vez.
-            - Carpetas para organizar cuadernos y filtrar la biblioteca.
-            - Formas automáticas: líneas, rectángulos, cuadrados, círculos, elipses, triángulos, rombos, polígonos, estrellas y corazones.
+            ### Novedades 2.2.0
+            - **Lienzo infinito** por cuaderno en Android e iOS: papel infinito, PDF anclado al origen, paneo con dos dedos, zoom con pinza, solo se dibujan los trazos visibles y **caché de teselas** para papel y PDF (desactivada en gama baja).
+            - **Motor de tinta compartido**: suavizado Catmull-Rom a Bézier, entrada con dedo y lápiz, borrador por píxel vectorial, lazo para mover, escalar y rotar, rechazo de palma.
+            - **Historial de página completo** en Android (deshacer y rehacer) y guardado atómico; en iOS guardado con retardo de 500 ms y volcado al salir.
+            - **Persistencia SQLite** en Android e iOS con migración automática desde JSON.
+            - **Exportar página a PNG** en Android e iOS y copia abierta `.bestnotes` compartida.
+            - **Español e inglés** en toda la interfaz de Android e iOS, con textos dinámicos y preparación para idiomas de derecha a izquierda.
+            - **Accesibilidad**: resumen del lienzo para lectores de pantalla, alto contraste y tutorial inicial en ambas plataformas.
+            - **Tablets y rendimiento**: barra lateral adaptativa, barra plegable y anclable, atajos de teclado, perfiles de calidad según memoria y núcleos.
 
             ### Incluye además
             - Biblioteca, plantillas, cuadernos y páginas con papel configurable.
-            - Escritura nativa: PencilKit en iOS (Apple Pencil, presión, goma, lazo y regla) y Canvas + lápiz óptico en Android.
+            - Escritura nativa: PencilKit en iOS y Canvas + lápiz óptico y rechazo de palma en Android.
             - PDF: importar como cuaderno, leer como fondo y exportar el cuaderno a PDF.
             - Texto, imágenes, stickers, grabación de audio y reproducción.
             - Búsqueda en el cuaderno, exportación a Markdown y copias de seguridad.
             - Asistente de IA con clave propia (OpenAI, Anthropic, Gemini, OpenRouter o compatible).
-            - Sincronización con el servidor incluido en el repositorio (`server/`).
+            - Sincronización opcional con el servidor incluido en el repositorio (`server/`).
             - Herramientas de estudio: Pomodoro, tareas, enlaces web y YouTube.
 
             ### Notas

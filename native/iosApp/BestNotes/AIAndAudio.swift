@@ -242,7 +242,7 @@ final class AudioManager: NSObject, ObservableObject, AVAudioPlayerDelegate {
                 self.elapsed = Int(Date().timeIntervalSince(self.startedAt))
             }
         } catch {
-            errorMessage = "No se pudo iniciar la grabación: \(error.localizedDescription)"
+            errorMessage = Lf("No se pudo iniciar la grabación: %@", error.localizedDescription)
         }
     }
 

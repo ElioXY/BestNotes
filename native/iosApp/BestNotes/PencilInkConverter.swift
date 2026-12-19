@@ -25,11 +25,18 @@ enum PencilInkConverter {
                 let point = controls[index]
                 let location = point.location.applying(stroke.transform)
                 let force = Double(point.force)
+                // PencilKit altitude is measured from the tablet surface; the shared model stores
+                // the tilt from the surface normal, in radians, plus the sample time offset in ms.
+                let altitude = Double(point.altitude)
+                let tilt = max(0.0, min(Double.pi / 2, Double.pi / 2 - altitude))
+                let timeMs = Int64((point.timeOffset * 1000.0).rounded())
                 points.append(
                     StrokePointData(
                         x: Double(location.x) * sx,
                         y: Double(location.y) * sy,
-                        p: force > 0.01 ? min(1, max(0, force)) : 0.6
+                        p: force > 0.01 ? min(1, max(0, force)) : 0.6,
+                        tilt: tilt,
+                        t: timeMs
                     )
                 )
                 widthSum += max(1, Double(point.size.width)) * sx

@@ -2,6 +2,7 @@ import Foundation
 import UIKit
 import PDFKit
 import PencilKit
+import Shared
 
 /// Stores imported PDF blobs and renders / exports notebook pages with UIKit + PDFKit.
 final class PDFStore {
@@ -235,6 +236,35 @@ final class PDFStore {
         let attrs: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: color, .paragraphStyle: para]
         let rect = CGRect(x: item.x, y: item.y, width: max(40, item.width), height: CGFloat(item.fontSize * 16))
         (item.text as NSString).draw(with: rect, options: [.usesLineFragmentOrigin, .usesFontLeading], attributes: attrs, context: nil)
+    }
+
+    /// Exports one page as a PNG file. File name and pixel size come from the shared rules.
+    func exportPagePng(title: String, page: PageData, pageIndex: Int) -> URL? {
+        let landscape = page.orientation == "landscape"
+        var width: CGFloat = landscape ? 1754 : 1240
+        var height: CGFloat = landscape ? 1240 : 1754
+        var fileName = "Cuaderno-\(pageIndex + 1).png"
+        let specJson = SharedBridge.shared.pngExportSpecJson(title: title, pageIndex: Int32(pageIndex), landscape: landscape)
+        if let data = specJson.data(using: .utf8),
+           let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+           let w = obj["width"] as? Int,
+           let h = obj["height"] as? Int,
+           let name = obj["fileName"] as? String {
+            width = CGFloat(w)
+            height = CGFloat(h)
+            fileName = name
+        }
+        let image = renderPageImage(page, maxWidth: width)
+        guard let png = image.pngData() else { return nil }
+        let outDir = FileManager.default.temporaryDirectory.appendingPathComponent("BestNotesExports", isDirectory: true)
+        try? FileManager.default.createDirectory(at: outDir, withIntermediateDirectories: true)
+        let outURL = outDir.appendingPathComponent(fileName)
+        do {
+            try png.write(to: outURL, options: .atomic)
+            return outURL
+        } catch {
+            return nil
+        }
     }
 
     /// Exports a notebook to a real PDF file in the temporary directory.

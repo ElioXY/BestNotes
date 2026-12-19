@@ -104,7 +104,15 @@ enum class ThemeMode {
 }
 
 @Serializable
-data class Point(val x: Double, val y: Double, val p: Double? = null)
+data class Point(
+    val x: Double,
+    val y: Double,
+    val p: Double? = null,
+    /** Stylus tilt in radians from the surface normal (0 = upright, π/2 = flat). Optional. */
+    val tilt: Double? = null,
+    /** Sample timestamp in milliseconds from the same clock as the stroke. Optional. */
+    val t: Long? = null,
+)
 
 @Serializable
 data class InkStroke(
@@ -236,6 +244,8 @@ data class Notebook(
     val lastOpenedAt: Long = 0L,
     val pageIds: List<String> = emptyList(),
     val pdfOutline: List<PdfOutlineEntry>? = null,
+    /** Free infinite canvas per notebook instead of fixed pages (paged mode is the default). */
+    val infiniteCanvas: Boolean = false,
 )
 
 @Serializable
@@ -351,6 +361,12 @@ data class Settings(
     val customColors: CustomColors = CustomColors(),
     val ai: AiSettings = AiSettings(),
     val sync: SyncSettings = SyncSettings(),
+    /** High contrast theme (pure black/white with a strong accent). */
+    val highContrast: Boolean = false,
+    /** UI language code: "es" or "en". */
+    val language: String = "es",
+    /** First-run tutorial already shown. */
+    val onboardingSeen: Boolean = false,
 )
 
 val DEFAULT_SETTINGS = Settings()

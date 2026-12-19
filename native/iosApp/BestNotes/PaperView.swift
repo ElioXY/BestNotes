@@ -1,5 +1,6 @@
 import SwiftUI
 import UIKit
+import Shared
 
 /// Native SwiftUI paper + template text + images/stickers layer drawn under the PencilKit canvas.
 struct PaperView: View {
@@ -101,6 +102,12 @@ struct PaperView: View {
                         Path(ellipseIn: CGRect(x: p.x - r, y: p.y - r, width: r * 2, height: r * 2)),
                         with: .color(color)
                     )
+                } else if let smooth = smoothPath(points: stroke.points) {
+                    context.stroke(
+                        smooth,
+                        with: .color(color),
+                        style: StrokeStyle(lineWidth: CGFloat(max(1.0, stroke.width)), lineCap: .round, lineJoin: .round)
+                    )
                 } else {
                     var path = Path()
                     path.move(to: CGPoint(x: stroke.points[0].x, y: stroke.points[0].y))
@@ -159,4 +166,41 @@ private func drawLine(_ context: inout GraphicsContext, _ x1: Double, _ y1: Doub
     path.move(to: CGPoint(x: x1, y: y1))
     path.addLine(to: CGPoint(x: x2, y: y2))
     context.stroke(path, with: .color(color), lineWidth: width)
+}
+
+/// Smoothed path for Android strokes: uses the shared Kotlin Catmull-Rom → Bézier engine
+/// so strokes look the same on both platforms and pass through every stored point.
+private struct SmoothSegmentData: Decodable {
+    let x0: Double
+    let y0: Double
+    let c1x: Double
+    let c1y: Double
+    let c2x: Double
+    let c2y: Double
+    let x1: Double
+    let y1: Double
+}
+
+private func smoothPath(points: [StrokePointData]) -> Path? {
+    guard points.count >= 2 else { return nil }
+    struct PayloadPoint: Encodable {
+        let x: Double
+        let y: Double
+    }
+    guard let payload = try? JSONEncoder().encode(points.map { PayloadPoint(x: $0.x, y: $0.y) }),
+          let json = String(data: payload, encoding: .utf8),
+          let out = SharedBridge.shared.smoothPathJson(pointsJson: json),
+          let data = out.data(using: .utf8),
+          let segments = try? JSONDecoder().decode([SmoothSegmentData].self, from: data),
+          let firstSegment = segments.first else { return nil }
+    var path = Path()
+    path.move(to: CGPoint(x: firstSegment.x0, y: firstSegment.y0))
+    for seg in segments {
+        path.addCurve(
+            to: CGPoint(x: seg.x1, y: seg.y1),
+            control1: CGPoint(x: seg.c1x, y: seg.c1y),
+            control2: CGPoint(x: seg.c2x, y: seg.c2y)
+        )
+    }
+    return path
 }

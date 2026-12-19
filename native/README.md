@@ -10,6 +10,15 @@ Apps nativas reales para Android e iOS. La interfaz usa Jetpack Compose y SwiftU
 
 ## Funciones implementadas
 
+### Motor de tinta e entrada (plan en `PLAN.md`)
+- Suavizado Catmull-Rom centrípeto → Bézier cúbicas que pasa por todos los puntos guardados; el mismo motor (KMP) se usa en Android y en iOS para los trazos vectoriales.
+- Dedos y lápiz por igual: con dedo la presión se deduce de la velocidad; con lápiz se guardan presión, inclinación y marca de tiempo (campos opcionales compatibles con los datos anteriores).
+- Rechazo de palma heurístico (contacto muy grande o segundo puntero mientras se escribe) sin bloquear el trazo normal con dedo. En iOS PencilKit aporta predicción, toques coalescidos y rechazo nativo; en Android se usa el historial de `MotionEvent` y `requestUnbufferedDispatch` con stylus.
+- Borrador por trazo y **borrador por píxel vectorial** (divide el trazo sin convertirlo en bitmap).
+- Lazo: mover, **girar 90° y ampliar/reducir** la selección. En Android el historial de deshacer/rehacer guarda la página completa (trazos, textos, imágenes, pegatinas y grabaciones).
+- Guardado atómico en Android y debounce de 500 ms en iOS, con volcado al salir de la app.
+- Tests del motor en `shared/src/commonTest/.../InkEngineTest.kt` (suavizado, dedo/lápiz simulado, palma, borrador, selección, persistencia).
+
 ### Biblioteca y carpetas
 - Plantillas de estudio, cuadernos, favoritos, búsqueda por título, renombrar, duplicar y eliminar.
 - **Carpetas:** crear, renombrar desde los datos, eliminar y mover cuadernos a una carpeta. Filtros «Todos», «Sin carpeta» y por carpeta. Las carpetas se sincronizan y se guardan en copias de seguridad.
@@ -44,6 +53,17 @@ Apps nativas reales para Android e iOS. La interfaz usa Jetpack Compose y SwiftU
 - **Ventana flotante nativa:** navegador web y vídeos de YouTube se abren dentro de BestNotes en un panel que se puede arrastrar y redimensionar, con botón de cerrar. En Android usa WebView; en iOS usa WKWebView. El contenido web se muestra con WebKit/WebView; el contenedor y el resto de la app son nativos.
 - Pomodoro 25/5 min y tareas guardadas en el dispositivo.
 
+### Lienzo infinito, rendimiento y persistencia
+- **Lienzo infinito** por cuaderno (Ajustes del cuaderno o botón en la barra) en Android e iOS, con la misma matemática compartida (`shared/canvas`): papel infinito, PDF anclado al origen, paneo y zoom con dos dedos, zoom con pinza, y solo se dibujan los trazos visibles.
+- **Caché de teselas** en Android (`TileCache` LRU) e iOS (`NSCache`), con claves por posición, franja de zoom y papel/PDF; se invalida al cambiar plantilla, color, orientación o PDF. En gama baja (poca memoria, bajo consumo o pocos núcleos) se dibuja directo el área visible.
+- **Persistencia SQLite** en Android (`SqliteStorage`) e iOS (`SQLiteDocumentStore`) con migración automática desde los JSON anteriores y aviso si falla el guardado.
+- **Exportar página a PNG** (1240×1754 o 1754×1240) en Android e iOS, y copia abierta `.bestnotes` con el mismo formato en ambas plataformas.
+- **Tablets**: barra lateral adaptativa a partir de 840 dp, barra plegable y anclable, atajos de teclado y perfiles de calidad según memoria y núcleos.
+
+### Idiomas y accesibilidad
+- Toda la interfaz visible está en **español e inglés** en Android e iOS, con textos dinámicos traducidos y preparación para idiomas de derecha a izquierda (`AppStrings.isRtl`). La tabla de textos vive en `shared/.../i18n/AppStrings.kt`; iOS usa `es.lproj`/`en.lproj` generados desde esa misma tabla.
+- **Resumen accesible** del lienzo (trazos, textos e imágenes) para TalkBack y VoiceOver, alto contraste en Android y tutorial inicial en ambas apps.
+
 ## Compilar
 
 Android (JDK 21 y SDK Android 36):
@@ -68,10 +88,10 @@ El proyecto Xcode ejecuta una fase de compilación que llama a `./gradlew :share
 CI en GitHub Actions:
 - `Android Build`: pruebas compartidas y APK release firmado en cada push a `main`.
 - `iOS Build`: genera el framework KMP y la IPA sin firmar en cada push a `main`.
-- `Release`: al subir una etiqueta `v*`, compila Android e iOS y adjunta ambos archivos al GitHub Release.
+- `Release`: al subir una etiqueta `v*` (por ejemplo `v2.2.0`), compila Android e iOS en los runners de GitHub y publica el GitHub Release con `BestNotes-android.apk` y `BestNotes-unsigned.ipa`.
 
 ## Limitaciones conocidas
 
 - **Edición de tinta entre plataformas:** la tinta de PencilKit se comparte como vectores y se ve y exporta en Android; los trazos de Android se ven en iOS. Los trazos creados en Android se dibujan como capa de papel en iOS, así que las herramientas de PencilKit (goma o lazo) no los editan. Si Android borra un trazo nacido en PencilKit, PencilKit puede volver a incluirlo en el siguiente cambio de dibujo en iOS.
 - **Navegador flotante:** la ventana no tiene barra de direcciones ni botones de historial; se abre con la dirección o el vídeo introducido en Herramientas de estudio y los enlaces internos navegan dentro de la ventana.
-- **Dispositivos reales:** la compilación Android e iOS está verificada en CI; falta probar en dispositivos con Apple Pencil y lápiz Android.
+- **Dispositivos reales:** la compilación Android e iOS está verificada en CI y los tests unitarios compartidos en local; falta probar en dispositivos con Apple Pencil y lápiz Android (gestos de dos dedos, fluidez de teselas, exportación PNG real y lectores de pantalla).

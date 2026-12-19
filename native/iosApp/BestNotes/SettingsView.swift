@@ -136,7 +136,7 @@ struct AISettingsView: View {
                     Task {
                         do {
                             let reply = try await AIClient.testConnection(ai: ai)
-                            status = "Conexión correcta · \(String(reply.prefix(30)))"
+                            status = Lf("Conexión correcta · %@", String(reply.prefix(30)))
                         } catch {
                             status = error.localizedDescription
                         }
@@ -150,7 +150,7 @@ struct AISettingsView: View {
                 }
                 .disabled(testing)
                 if let status {
-                    Text(status)
+                    Text(L(status))
                         .font(.footnote)
                         .foregroundColor(status.contains("correcta") ? Color(hex: "#274F91") : .red)
                 }
@@ -240,7 +240,7 @@ struct SyncSettingsView: View {
             }
             if let status {
                 Section {
-                    Text(status)
+                    Text(L(status))
                         .font(.footnote)
                         .foregroundColor(status.contains("Error") || status.contains("No se pudo") || status.contains("Activa") ? .red : Color(hex: "#274F91"))
                 }
@@ -281,7 +281,7 @@ struct SyncSettingsView: View {
                 }
                 password = ""
                 let outcome = try await SyncClient.syncNow(store: store, appSettings: appSettings)
-                status = "Sincronizado · \(outcome.pulled) descargados, \(outcome.pushed) enviados"
+                status = Lf("Sincronizado · %lld descargados, %lld enviados", outcome.pulled, outcome.pushed)
             } catch {
                 status = error.localizedDescription
             }
@@ -296,7 +296,7 @@ struct SyncSettingsView: View {
         Task { @MainActor in
             do {
                 let outcome = try await SyncClient.syncNow(store: store, appSettings: appSettings)
-                status = "Sincronizado · \(outcome.pulled) descargados, \(outcome.pushed) enviados"
+                status = Lf("Sincronizado · %lld descargados, %lld enviados", outcome.pulled, outcome.pushed)
             } catch {
                 status = error.localizedDescription
             }
@@ -367,7 +367,7 @@ struct DataSettingsView: View {
                     Label("Restaurar copia de seguridad", systemImage: "square.and.arrow.down")
                 }
                 if let status {
-                    Text(status)
+                    Text(L(status))
                         .font(.footnote)
                         .foregroundColor(status.contains("Error") || status.contains("No se pudo") || status.contains("válido") ? .red : Color(hex: "#274F91"))
                 }
@@ -417,7 +417,7 @@ struct DataSettingsView: View {
             do {
                 let data = try Data(contentsOf: url)
                 let merged = try store.importBackupData(data)
-                status = "Copia importada · \(merged) elementos"
+                status = Lf("Copia importada · %lld elementos", merged)
             } catch {
                 status = "Archivo de copia no válido."
             }

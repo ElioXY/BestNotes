@@ -6,17 +6,21 @@ import app.bestnotes.shared.model.Settings
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.json.Json
 
-/** Storage hook implemented per platform (file on Android, file on iOS). */
+/** Storage hook implemented per platform (SQLite on Android, SQLite on iOS, memory in tests). */
 interface SharedStorage {
     fun load(): String?
-    fun save(text: String)
+    /** Returns false when the data could not be written (for example a full disk). */
+    fun save(text: String): Boolean
 }
 
 object InMemoryStorage : SharedStorage {
     var value: String? = null
+    var failWrites: Boolean = false
     override fun load(): String? = value
-    override fun save(text: String) {
+    override fun save(text: String): Boolean {
+        if (failWrites) return false
         value = text
+        return true
     }
 }
 

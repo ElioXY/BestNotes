@@ -45,7 +45,7 @@ if (!iosOnly) {
         namespace = "app.bestnotes.shared"
         compileSdk = 36
         defaultConfig {
-            minSdk = 26
+            minSdk = 29
         }
         compileOptions {
             sourceCompatibility = JavaVersion.VERSION_17

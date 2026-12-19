@@ -32,6 +32,8 @@ struct NotebookView: View {
     @State private var notice: String? = nil
 
     private var notebook: NotebookData? { store.library.notebooks[notebookId] }
+    /// Free infinite canvas mode for this notebook (shared flag with Android).
+    private var infiniteCanvas: Bool { notebook?.infiniteCanvas ?? false }
     private var pages: [PageData] {
         (notebook?.pageIds ?? []).compactMap { store.library.pages[$0] }
     }
@@ -45,8 +47,13 @@ struct NotebookView: View {
             VStack(spacing: 0) {
                 if compact { compactHeader }
                 if let page {
-                    pageNavBar(page)
-                    pageCanvas(page)
+                    if infiniteCanvas {
+                        InfiniteCanvasView(store: store, notebookId: notebookId, page: page)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    } else {
+                        pageNavBar(page)
+                        pageCanvas(page)
+                    }
                     recordingsBar(page)
                     dock(page)
                 } else {
@@ -58,7 +65,7 @@ struct NotebookView: View {
                 FloatingWebWindow(target: floating, onClose: { self.floating = nil })
             }
         }
-        .navigationTitle(compact ? "" : (notebook?.title ?? "Cuaderno"))
+        .navigationTitle(compact ? "" : (notebook?.title ?? L("Cuaderno")))
         .navigationBarTitleDisplayMode(.inline)
         .navigationBarBackButtonHidden(compact)
         .toolbar(compact ? .hidden : .visible, for: .navigationBar)
@@ -80,7 +87,13 @@ struct NotebookView: View {
                 } label: {
                     Image(systemName: "plus")
                 }
-                .accessibilityLabel("Añadir página")
+                .accessibilityLabel(Text("Añadir página"))
+                Button {
+                    store.setInfiniteCanvas(notebookId, !infiniteCanvas)
+                } label: {
+                    Image(systemName: infiniteCanvas ? "doc.on.doc" : "arrow.up.left.and.arrow.down.right")
+                }
+                .accessibilityLabel(Text(LocalizedStringKey(infiniteCanvas ? "Modo páginas" : "Lienzo infinito")))
             }
         }
         .onAppear {
@@ -117,7 +130,7 @@ struct NotebookView: View {
                 audio.errorMessage = nil
             }
         } message: {
-            Text(notice ?? audio.errorMessage ?? "")
+            Text(notice.map { L($0) } ?? L(audio.errorMessage ?? ""))
         }
         .sheet(isPresented: $showAi) {
             AIAssistantSheet(pageText: pageText(page), onInsert: { insertAiText($0) })
@@ -163,7 +176,7 @@ struct NotebookView: View {
             PagesSheet(store: store, notebookId: notebookId, pageIndex: $pageIndex)
         }
         .sheet(isPresented: $showShare) {
-            NotebookShareSheet(title: notebook?.title ?? "Cuaderno", pages: pages)
+            NotebookShareSheet(title: notebook?.title ?? L("Cuaderno"), pages: pages, pageIndex: pageIndex)
         }
         .fullScreenCover(isPresented: $showSplit) {
             if let rightId = splitRightId {
@@ -204,8 +217,8 @@ struct NotebookView: View {
                     .font(.system(size: 13, weight: .bold))
                     .frame(width: 30, height: 30)
             }
-            .accessibilityLabel("Cerrar vista dividida")
-            Text(notebook?.title ?? "Cuaderno")
+            .accessibilityLabel(Text("Cerrar vista dividida"))
+            Text(notebook?.title ?? L("Cuaderno"))
                 .font(.system(size: 13, weight: .bold))
                 .lineLimit(1)
             Spacer(minLength: 4)
@@ -218,7 +231,7 @@ struct NotebookView: View {
                     .font(.system(size: 13, weight: .bold))
                     .frame(width: 28, height: 30)
             }
-            .accessibilityLabel("Añadir página")
+            .accessibilityLabel(Text("Añadir página"))
         }
         .foregroundColor(.white)
         .padding(.horizontal, 8)
@@ -238,7 +251,7 @@ struct NotebookView: View {
             .disabled(pageIndex <= 0)
             .foregroundColor(pageIndex <= 0 ? .secondary : Color(hex: "#274F91"))
 
-            Text(compact ? "\(pageIndex + 1)/\(pages.count)" : "Página \(pageIndex + 1) de \(pages.count)")
+            Text(compact ? "\(pageIndex + 1)/\(pages.count)" : Lf("Página %lld de %lld", pageIndex + 1, pages.count))
                 .font(.system(size: compact ? 11 : 13, weight: .semibold))
                 .foregroundColor(Color(hex: "#241C14"))
 
@@ -262,12 +275,23 @@ struct NotebookView: View {
                         .font(.system(size: 12.5, weight: .semibold))
                         .foregroundColor(Color(hex: "#274F91"))
                 }
-                .accessibilityLabel("Páginas y papel")
+                .accessibilityLabel(Text("Páginas y papel"))
             }
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 4)
         .background(Color(hex: "#EFE8DA"))
+    }
+
+    /// Text alternative for VoiceOver: counts and text content of the page (shared with Android).
+    private func accessibilitySummary(_ page: PageData) -> String {
+        let language = Locale.current.language.languageCode?.identifier ?? "es"
+        let fallback = language == "en" ? "Page" : "Página"
+        guard let data = try? JSONEncoder().encode(page), let json = String(data: data, encoding: .utf8) else {
+            return fallback
+        }
+        let summary = SharedBridge.shared.pageAccessibilitySummary(pageJson: json, language: language)
+        return summary.isEmpty ? fallback : summary
     }
 
     private func pageCanvas(_ page: PageData) -> some View {
@@ -279,6 +303,8 @@ struct NotebookView: View {
                 ZStack {
                     Color.white
                     PaperView(page: page, pdfImage: pdfCache[pdfKey(page)])
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel(accessibilitySummary(page))
                     PencilCanvasView(
                         pageId: page.id,
                         pencilData: page.pencilData,
@@ -317,7 +343,7 @@ struct NotebookView: View {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {
                         if audio.isRecording {
-                            Text("● Grabando " + String(format: "%02d:%02d", audio.elapsed / 60, audio.elapsed % 60))
+                            Text(L("● Grabando ") + String(format: "%02d:%02d", audio.elapsed / 60, audio.elapsed % 60))
                                 .font(.system(size: 12, weight: .bold))
                                 .foregroundColor(.red)
                                 .padding(.horizontal, 6)
@@ -376,7 +402,7 @@ struct NotebookView: View {
                     active: audio.isRecording
                 ) {
                     let number = (page.recordings?.count ?? 0) + 1
-                    audio.toggleRecording(title: "Grabación \(number)") { rec in
+                    audio.toggleRecording(title: Lf("Grabación %lld", number)) { rec in
                         updatePage(page.id) { current in
                             current.recordings = (current.recordings ?? []) + [rec]
                         }

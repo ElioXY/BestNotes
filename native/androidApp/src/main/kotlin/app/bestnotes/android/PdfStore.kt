@@ -24,6 +24,7 @@ import app.bestnotes.shared.model.PaperStyle
 import app.bestnotes.shared.model.PenStyle
 import app.bestnotes.shared.model.TextItem
 import java.io.File
+import java.io.FileOutputStream
 import java.util.Base64
 import kotlin.math.max
 
@@ -119,6 +120,23 @@ class PdfStore(private val context: Context) {
         document.writeTo(outFile.outputStream())
         document.close()
         return outFile
+    }
+
+    /** Export one page as a PNG image in cache/exports (same drawing as the PDF export). */
+    fun exportPagePng(title: String, page: NotePage, pageIndex: Int = 0): File {
+        val spec = app.bestnotes.shared.data.ExportFormat.pngSpec(
+            title,
+            pageIndex,
+            landscape = page.orientation == app.bestnotes.shared.model.Orientation.LANDSCAPE,
+        )
+        val bitmap = Bitmap.createBitmap(spec.width, spec.height, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        drawExportedPage(canvas, page, spec.width.toFloat(), spec.height.toFloat(), true)
+        val outDir = File(context.cacheDir, "exports").apply { mkdirs() }
+        val file = File(outDir, spec.fileName)
+        FileOutputStream(file).use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        bitmap.recycle()
+        return file
     }
 
     private fun drawExportedPage(canvas: Canvas, page: NotePage, w: Float, h: Float, includePdf: Boolean) {
