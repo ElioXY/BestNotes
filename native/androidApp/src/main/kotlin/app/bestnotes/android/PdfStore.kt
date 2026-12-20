@@ -158,6 +158,7 @@ class PdfStore(private val context: Context) {
         drawStrokes(canvas, page.strokes, scale, h)
         drawImages(canvas, page.images, scale, h)
         drawTexts(canvas, page.texts, scale, h)
+        if (page.kind == "text") drawTypedText(canvas, page.typed.orEmpty(), w, h, scale)
         val stickerPaint = Paint(Paint.ANTI_ALIAS_FLAG)
         for (s in page.stickers) {
             stickerPaint.textSize = (s.size * scale).toFloat()
@@ -282,6 +283,28 @@ class PdfStore(private val context: Context) {
             }
         }
         if (h <= 0) return
+    }
+
+    /** Body of a text document (page kind `text`), laid out with the same margins as iOS. */
+    private fun drawTypedText(canvas: Canvas, text: String, w: Float, h: Float, scale: Float) {
+        if (text.isEmpty()) return
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.rgb(36, 28, 20)
+            textSize = 34f * scale
+        }
+        val left = 136f * scale
+        val maxWidth = (w - 272f * scale).coerceAtLeast(40f)
+        val lineHeight = paint.textSize * 1.45f
+        val bottom = h - 70f * scale
+        var y = 150f * scale + paint.textSize
+        for (paragraph in text.split("\n")) {
+            val lines = if (paragraph.isEmpty()) listOf("") else wrap(paragraph, paint, maxWidth)
+            for (line in lines) {
+                if (y > bottom) return
+                canvas.drawText(line, left, y, paint)
+                y += lineHeight
+            }
+        }
     }
 
     private fun wrap(text: String, paint: Paint, maxWidth: Float): List<String> {

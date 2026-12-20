@@ -492,7 +492,7 @@ Guardado automático=Saved automatically
 1 palabra=1 word
 %lld palabras=%lld words
 Restablecer zoom=Reset zoom
-BestNotes 2.2.11 · Apps nativas Android e iOS con lógica KMP compartida.=BestNotes 2.2.11 · Native Android and iOS apps with shared KMP logic.
+BestNotes 2.3.0 · Apps nativas Android e iOS con lógica KMP compartida.=BestNotes 2.3.0 · Native Android and iOS apps with shared KMP logic.
     """.trimIndent()
 
     private val bySpanish: Map<String, String> = buildMap {
@@ -546,6 +546,10 @@ BestNotes 2.2.11 · Apps nativas Android e iOS con lógica KMP compartida.=BestN
         Regex("^(\\d+) páginas?$") to { m ->
             val n = m.groupValues[1].toInt()
             "$n ${if (n == 1) "page" else "pages"}"
+        },
+        Regex("^(\\d+) palabras?$") to { m ->
+            val n = m.groupValues[1].toInt()
+            "$n ${if (n == 1) "word" else "words"}"
         },
         Regex("^Grabación (\\d+)$") to { m -> "Recording ${m.groupValues[1]}" },
         Regex("^● Grabando (\\d+:\\d+)$") to { m -> "● Recording ${m.groupValues[1]}" },

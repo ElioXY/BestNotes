@@ -1,6 +1,7 @@
 package app.bestnotes.shared.data
 
 import app.bestnotes.shared.currentTimeMillis
+import app.bestnotes.shared.model.CoverStyle
 import app.bestnotes.shared.model.Folder
 import app.bestnotes.shared.model.Library
 import app.bestnotes.shared.model.Notebook
@@ -39,7 +40,7 @@ class LibraryRepository(
 
     fun pageOf(notebook: Notebook, pageId: String): Page? = library.pages[pageId]?.takeIf { pageId in notebook.pageIds }
 
-    fun createNotebook(templateId: String = "blank", titleOverride: String? = null): Notebook {
+    fun createNotebook(templateId: String = "blank", titleOverride: String? = null, folderId: String? = null): Notebook {
         val template = Templates.get(templateId)
         val now = clock()
         val page = Page(
@@ -55,6 +56,7 @@ class LibraryRepository(
             id = newId(),
             title = titleOverride?.trim()?.takeIf { it.isNotEmpty() } ?: template.title,
             cover = template.cover,
+            folderId = folderId?.takeIf { it in library.folders },
             createdAt = now,
             updatedAt = now,
             lastOpenedAt = now,
@@ -69,6 +71,45 @@ class LibraryRepository(
         )
         return notebook
     }
+
+    /**
+     * Creates a text document: a single page of kind `text` whose body lives in `typed`.
+     * The same shared shape is used by the iOS app.
+     */
+    fun createTextDocument(title: String? = null, text: String = "", folderId: String? = null): Notebook {
+        val now = clock()
+        val page = Page(
+            id = newId(),
+            kind = "text",
+            paper = PaperStyle.BLANK,
+            background = PaperColor.WHITE,
+            typed = text,
+            createdAt = now,
+            updatedAt = now,
+        )
+        val clean = title?.trim().orEmpty()
+        val notebook = Notebook(
+            id = newId(),
+            title = clean.ifEmpty { "Documento de texto" },
+            cover = CoverStyle.Gradient("#2F6FED", "#274F91"),
+            folderId = folderId?.takeIf { it in library.folders },
+            createdAt = now,
+            updatedAt = now,
+            lastOpenedAt = now,
+            pageIds = listOf(page.id),
+        )
+        persist(
+            library.copy(
+                notebooks = library.notebooks + (notebook.id to notebook),
+                pages = library.pages + (page.id to page),
+            ),
+        )
+        return notebook
+    }
+
+    /** True when the notebook is a text document (its first page has kind `text`). */
+    fun isTextNotebook(notebook: Notebook): Boolean =
+        notebook.pageIds.firstOrNull()?.let { library.pages[it]?.kind } == "text"
 
     fun renameNotebook(id: String, title: String) {
         val nb = library.notebooks[id] ?: return
@@ -238,7 +279,7 @@ class LibraryRepository(
     }
 
     /** Creates a notebook whose pages render a PDF stored by the platform. */
-    fun importPdfNotebook(pdfId: String, name: String, size: Long, pageCount: Int): Notebook {
+    fun importPdfNotebook(pdfId: String, name: String, size: Long, pageCount: Int, folderId: String? = null): Notebook {
         val now = clock()
         val count = pageCount.coerceAtLeast(1)
         val pages = (0 until count).map { i ->
@@ -258,6 +299,7 @@ class LibraryRepository(
             id = newId(),
             title = cleanName,
             cover = app.bestnotes.shared.model.CoverStyle.Solid("#3B6FB6"),
+            folderId = folderId?.takeIf { it in library.folders },
             createdAt = now,
             updatedAt = now,
             lastOpenedAt = now,

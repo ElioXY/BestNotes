@@ -4,6 +4,7 @@ import android.app.ActivityManager
 import android.content.Context
 import android.net.Uri
 import android.os.Bundle
+import android.provider.OpenableColumns
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Box
@@ -26,6 +27,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import app.bestnotes.android.ui.BestNotesTheme
 import app.bestnotes.android.ui.LibraryScreen
@@ -107,6 +109,7 @@ private fun BestNotesApp(
     var showSettings by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
 
     fun refreshLibrary() {
         libraryTick++
@@ -116,23 +119,68 @@ private fun BestNotesApp(
         settings = settingsRepository.update { next }
     }
 
-    fun importPdf(uri: Uri) {
+    fun openCreated(nb: app.bestnotes.shared.model.Notebook) {
+        repository.openNotebook(nb.id)
+        refreshLibrary()
+        selectedId = nb.id
+        screen = Screen.Notebook(nb.id)
+    }
+
+    /** Imports a PDF as a notebook or a plain text file as a text document, inside [folderId]. */
+    fun importDocument(uri: Uri, folderId: String?) {
         scope.launch {
-            val info = withContext(Dispatchers.IO) {
+            val doc = withContext(Dispatchers.IO) {
                 runCatching {
-                    val id = newId()
-                    pdfStore.importFromUri(uri, id)
+                    val resolver = context.contentResolver
+                    var name = ""
+                    resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+                        if (c.moveToFirst()) {
+                            val idx = c.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                            if (idx >= 0) name = c.getString(idx) ?: ""
+                        }
+                    }
+                    val mime = resolver.getType(uri)
+                    val bytes = resolver.openInputStream(uri)?.use { it.readBytes() } ?: ByteArray(0)
+                    Triple(name, mime, bytes)
                 }.getOrNull()
             }
-            if (info == null) {
-                message = "No se pudo importar el PDF. Comprueba que el archivo sea válido."
+            if (doc == null) {
+                message = "No se pudo leer el archivo."
                 return@launch
             }
-            val nb = repository.importPdfNotebook(info.id, info.name, info.size, info.pageCount)
-            repository.openNotebook(nb.id)
-            refreshLibrary()
-            selectedId = nb.id
-            screen = Screen.Notebook(nb.id)
+            val (name, mime, bytes) = doc
+            val isPdf = name.endsWith(".pdf", ignoreCase = true) || mime == "application/pdf"
+            if (isPdf) {
+                val info = withContext(Dispatchers.IO) {
+                    runCatching {
+                        val id = newId()
+                        pdfStore.saveBytes(id, bytes)
+                        val count = pdfStore.countPages(id)
+                        if (count <= 0) {
+                            pdfStore.fileFor(id).delete()
+                            null
+                        } else {
+                            PdfImportInfo(id, name.ifEmpty { "Documento.pdf" }, bytes.size.toLong(), count)
+                        }
+                    }.getOrNull()
+                }
+                if (info == null) {
+                    message = "El PDF no es válido o está cifrado."
+                    return@launch
+                }
+                val nb = repository.importPdfNotebook(info.id, info.name, info.size, info.pageCount, folderId)
+                openCreated(nb)
+            } else {
+                if (bytes.isEmpty()) {
+                    message = "No se pudo leer el archivo."
+                    return@launch
+                }
+                val body = String(bytes, Charsets.UTF_8).removePrefix("\uFEFF")
+                val fallback = AppStrings.translate("Documento de texto", settings.language)
+                val title = name.substringBeforeLast('.').trim().ifEmpty { fallback }
+                val nb = repository.createTextDocument(title = title, text = body, folderId = folderId)
+                openCreated(nb)
+            }
         }
     }
 
@@ -148,16 +196,14 @@ private fun BestNotesApp(
                         Box(modifier = modifier) {
                             LibraryScreen(
                                 library = library,
-                                onCreate = { templateId ->
-                                    val nb = repository.createNotebook(templateId)
-                                    repository.openNotebook(nb.id)
-                                    refreshLibrary()
-                                    if (wide) {
-                                        selectedId = nb.id
-                                        screen = Screen.Library
-                                    } else {
-                                        screen = Screen.Notebook(nb.id)
-                                    }
+                                onCreate = { templateId, folderId ->
+                                    val nb = repository.createNotebook(templateId, folderId = folderId)
+                                    openCreated(nb)
+                                },
+                                onCreateText = { folderId ->
+                                    val fallback = AppStrings.translate("Documento de texto", settings.language)
+                                    val nb = repository.createTextDocument(title = fallback, folderId = folderId)
+                                    openCreated(nb)
                                 },
                                 onOpen = { id ->
                                     repository.openNotebook(id)
@@ -178,7 +224,7 @@ private fun BestNotesApp(
                                     repository.toggleFavorite(id)
                                     refreshLibrary()
                                 },
-                                onImportPdf = ::importPdf,
+                                onImportDocument = ::importDocument,
                                 onOpenSettings = { showSettings = true },
                                 onCreateFolder = { name ->
                                     repository.createFolder(name)

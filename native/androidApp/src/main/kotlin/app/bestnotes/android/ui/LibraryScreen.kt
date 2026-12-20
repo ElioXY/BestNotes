@@ -34,13 +34,18 @@ import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.FolderDelete
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.MenuBook
+import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.PictureAsPdf
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.StarBorder
+import androidx.compose.material.icons.rounded.ZoomOutMap
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -69,11 +74,12 @@ import app.bestnotes.shared.model.Templates
 @Composable
 fun LibraryScreen(
     library: Library,
-    onCreate: (String) -> Unit,
+    onCreate: (templateId: String, folderId: String?) -> Unit,
+    onCreateText: (folderId: String?) -> Unit,
     onOpen: (String) -> Unit,
     onDelete: (String) -> Unit,
     onToggleFavorite: (String) -> Unit,
-    onImportPdf: (Uri) -> Unit,
+    onImportDocument: (Uri, folderId: String?) -> Unit,
     onOpenSettings: () -> Unit,
     onCreateFolder: (String) -> Unit = {},
     onDeleteFolder: (String) -> Unit = {},
@@ -83,6 +89,8 @@ fun LibraryScreen(
     var selectedFolderId by remember { mutableStateOf<String?>(null) }
     var showNewFolder by remember { mutableStateOf(false) }
     var folderDraft by remember { mutableStateOf("") }
+    var showCreateMenu by remember { mutableStateOf(false) }
+    var importFolderId by remember { mutableStateOf<String?>(null) }
     var pendingMove by remember { mutableStateOf<Notebook?>(null) }
     val folders = remember(library) { library.folders.values.sortedBy { it.name.lowercase() } }
     if (selectedFolderId != null && selectedFolderId != "" && selectedFolderId !in library.folders) selectedFolderId = null
@@ -104,8 +112,10 @@ fun LibraryScreen(
     }
     val quickTemplates = remember { Templates.all.filter { it.quickStart } }
     var pendingDelete by remember { mutableStateOf<Notebook?>(null) }
-    val pdfPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) onImportPdf(uri)
+    // Folder chosen in the filter bar: new notebooks, text documents and imports land inside it.
+    val currentFolderId = selectedFolderId?.takeIf { it.isNotEmpty() }
+    val documentPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) onImportDocument(uri, importFolderId)
     }
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
@@ -126,9 +136,6 @@ fun LibraryScreen(
                             fontSize = 12.sp,
                             color = Color.White.copy(alpha = 0.78f),
                         )
-                    }
-                    IconButton(onClick = { pdfPicker.launch(arrayOf("application/pdf")) }) {
-                        Icon(Icons.Rounded.PictureAsPdf, contentDescription = "Importar PDF", tint = Color.White)
                     }
                     IconButton(onClick = onOpenSettings) {
                         Icon(Icons.Rounded.Settings, contentDescription = "Ajustes", tint = Color.White)
@@ -167,26 +174,6 @@ fun LibraryScreen(
                         items(folders, key = { it.id }) { folder ->
                             FolderChip(folder.name, selectedFolderId == folder.id) { selectedFolderId = folder.id }
                         }
-                        item {
-                            Surface(
-                                shape = RoundedCornerShape(12.dp),
-                                color = GnBlue.copy(alpha = 0.14f),
-                                contentColor = GnBlue,
-                                modifier = Modifier.clickable {
-                                    folderDraft = ""
-                                    showNewFolder = true
-                                },
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    Icon(Icons.Rounded.CreateNewFolder, contentDescription = null, modifier = Modifier.size(16.dp))
-                                    Spacer(Modifier.width(4.dp))
-                                    Text("Nueva carpeta", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                                }
-                            }
-                        }
                         val currentFolder = selectedFolderId?.takeIf { it.isNotEmpty() }
                         if (currentFolder != null) {
                             item {
@@ -213,7 +200,7 @@ fun LibraryScreen(
                     ) {
                         items(quickTemplates, key = { it.id }) { template ->
                             Surface(
-                                modifier = Modifier.width(164.dp).clickable { onCreate(template.id) },
+                                modifier = Modifier.width(164.dp).clickable { onCreate(template.id, currentFolderId) },
                                 shape = RoundedCornerShape(16.dp),
                                 color = MaterialTheme.colorScheme.surface,
                                 shadowElevation = 2.dp,
@@ -287,6 +274,7 @@ fun LibraryScreen(
                                 NotebookCard(
                                     notebook = nb,
                                     pageCount = nb.pageIds.count { it in library.pages },
+                                    isText = library.pages[nb.pageIds.firstOrNull()]?.kind == "text",
                                     folderName = nb.folderId?.let { id -> library.folders[id]?.name },
                                     modifier = Modifier.weight(1f),
                                     onOpen = { onOpen(nb.id) },
@@ -302,13 +290,59 @@ fun LibraryScreen(
             }
         }
 
-        FloatingActionButton(
-            modifier = Modifier.align(Alignment.BottomEnd).padding(20.dp),
-            onClick = { onCreate("blank") },
-            containerColor = GnBlue,
-            contentColor = Color.White,
-        ) {
-            Icon(Icons.Rounded.Add, contentDescription = "Nuevo cuaderno")
+        Box(modifier = Modifier.align(Alignment.BottomEnd).padding(20.dp)) {
+            FloatingActionButton(
+                onClick = { showCreateMenu = true },
+                containerColor = GnBlue,
+                contentColor = Color.White,
+            ) {
+                Icon(Icons.Rounded.Add, contentDescription = "Crear")
+            }
+            DropdownMenu(expanded = showCreateMenu, onDismissRequest = { showCreateMenu = false }) {
+                DropdownMenuItem(
+                    text = { Text("Crear cuaderno") },
+                    leadingIcon = { Icon(Icons.Rounded.MenuBook, contentDescription = null) },
+                    onClick = {
+                        showCreateMenu = false
+                        onCreate("blank", currentFolderId)
+                    },
+                )
+                DropdownMenuItem(
+                    text = { Text("Pizarras") },
+                    leadingIcon = { Icon(Icons.Rounded.ZoomOutMap, contentDescription = null) },
+                    onClick = {
+                        showCreateMenu = false
+                        onCreate("whiteboard", currentFolderId)
+                    },
+                )
+                DropdownMenuItem(
+                    text = { Text("Documento de texto") },
+                    leadingIcon = { Icon(Icons.Rounded.Description, contentDescription = null) },
+                    onClick = {
+                        showCreateMenu = false
+                        onCreateText(currentFolderId)
+                    },
+                )
+                HorizontalDivider()
+                DropdownMenuItem(
+                    text = { Text("Importar documentos") },
+                    leadingIcon = { Icon(Icons.Rounded.PictureAsPdf, contentDescription = null) },
+                    onClick = {
+                        showCreateMenu = false
+                        importFolderId = currentFolderId
+                        documentPicker.launch(arrayOf("application/pdf", "text/*"))
+                    },
+                )
+                DropdownMenuItem(
+                    text = { Text("Crear carpeta") },
+                    leadingIcon = { Icon(Icons.Rounded.CreateNewFolder, contentDescription = null) },
+                    onClick = {
+                        showCreateMenu = false
+                        folderDraft = ""
+                        showNewFolder = true
+                    },
+                )
+            }
         }
     }
 
@@ -409,6 +443,7 @@ private fun FolderPickRow(label: String, onClick: () -> Unit) {
 private fun NotebookCard(
     notebook: Notebook,
     pageCount: Int,
+    isText: Boolean = false,
     folderName: String?,
     modifier: Modifier = Modifier,
     onOpen: () -> Unit,
@@ -459,6 +494,26 @@ private fun NotebookCard(
                     modifier = Modifier.size(14.dp),
                 )
             }
+            val badge = when {
+                notebook.infiniteCanvas -> "Pizarra"
+                isText -> "Texto"
+                else -> null
+            }
+            if (badge != null) {
+                Surface(
+                    modifier = Modifier.align(Alignment.TopCenter).padding(top = 6.dp),
+                    shape = RoundedCornerShape(50),
+                    color = Color.Black.copy(alpha = 0.30f),
+                ) {
+                    Text(
+                        badge,
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                        color = Color.White,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 8.5.sp,
+                    )
+                }
+            }
             Text(
                 notebook.title,
                 modifier = Modifier.align(Alignment.BottomStart).padding(8.dp),
@@ -472,7 +527,7 @@ private fun NotebookCard(
         Spacer(Modifier.height(4.dp))
         Text(notebook.title, fontWeight = FontWeight.SemiBold, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         Text(
-            (if (notebook.infiniteCanvas) "Pizarra" else "$pageCount ${if (pageCount == 1) "página" else "páginas"}") + (folderName?.let { " · $it" } ?: ""),
+            (if (isText) "Documento de texto" else if (notebook.infiniteCanvas) "Pizarra" else "$pageCount ${if (pageCount == 1) "página" else "páginas"}") + (folderName?.let { " · $it" } ?: ""),
             fontSize = 9.5.sp,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 1,
