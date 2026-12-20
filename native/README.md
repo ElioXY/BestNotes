@@ -20,8 +20,9 @@ Apps nativas reales para Android e iOS. La interfaz usa Jetpack Compose y SwiftU
 - Tests del motor en `shared/src/commonTest/.../InkEngineTest.kt` (suavizado, dedo/lápiz simulado, palma, borrador, selección, persistencia).
 
 ### Biblioteca y carpetas
-- Plantillas de estudio, cuadernos, favoritos, búsqueda por título, renombrar, duplicar y eliminar.
-- **Carpetas:** crear, renombrar desde los datos, eliminar y mover cuadernos a una carpeta. Filtros «Todos», «Sin carpeta» y por carpeta. Las carpetas se sincronizan y se guardan en copias de seguridad.
+- Plantillas de estudio, cuadernos, favoritos, búsqueda por título, renombrar, duplicar y eliminar. Cuadrícula adaptativa de tarjetas pequeñas (3 columnas en móvil, 6–8 en iPad/tablet).
+- **Pizarra:** plantilla «Pizarra» (primera en «Empieza con una plantilla») que crea un cuaderno abierto directamente en el lienzo infinito, con distintivo «Pizarra» en su tarjeta. El botón de la barra superior del cuaderno cambia entre páginas y pizarra.
+- **Carpetas:** crear con el botón destacado «Nueva carpeta», renombrar (iOS) o eliminar y mover cuadernos a una carpeta. Filtros «Todos», «Sin carpeta» y por carpeta. Las carpetas se sincronizan y se guardan en copias de seguridad.
 - Importar PDF como cuaderno con una página por hoja.
 - Ajustes: tema, IA, sincronización, papel, copias de seguridad y dispositivo.
 
@@ -69,7 +70,7 @@ Apps nativas reales para Android e iOS. La interfaz usa Jetpack Compose y SwiftU
 - Política de privacidad pública: https://elioxy.github.io/BestNotes/privacy.html
 - En la app: **Ajustes → Privacidad y soporte** abre la política de privacidad y el soporte en Android e iOS.
 - Guía de publicación, firma y secretos: `docs/PUBLISH.md`; ficha de tienda: `docs/STORE.md`.
-- El release `v2.2.4` incluye `BestNotes-android.apk`, `BestNotes-android.aab` (firmado para Google Play) y `BestNotes-unsigned.ipa` (con `PrivacyInfo.xcprivacy`).
+- El release `v2.2.5` incluye `BestNotes-android.apk`, `BestNotes-android.aab` (firmado para Google Play) y `BestNotes-unsigned.ipa` (con `PrivacyInfo.xcprivacy`).
 
 ## Compilar
 

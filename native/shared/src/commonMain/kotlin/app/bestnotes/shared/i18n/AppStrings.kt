@@ -380,6 +380,9 @@ Cancelar=Cancel
 Estudio=Study
 Buscar=Search
 Páginas y papel=Pages and paper
+Pizarra=Whiteboard
+Lienzo infinito para ideas y esquemas.=Infinite canvas for ideas and mind maps.
+Renombrar carpeta=Rename folder
 Compartir=Share
 Imagen=Image
 Cámara=Camera
@@ -458,7 +461,7 @@ No se pudo reproducir el audio.=Could not play the audio.
 Política de privacidad=Privacy policy
 Soporte=Support
 Privacidad y soporte=Privacy and support
-BestNotes 2.2.4 · Apps nativas Android e iOS con lógica KMP compartida.=BestNotes 2.2.4 · Native Android and iOS apps with shared KMP logic.
+BestNotes 2.2.5 · Apps nativas Android e iOS con lógica KMP compartida.=BestNotes 2.2.5 · Native Android and iOS apps with shared KMP logic.
     """.trimIndent()
 
     private val bySpanish: Map<String, String> = buildMap {

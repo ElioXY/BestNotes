@@ -24,6 +24,7 @@ import app.bestnotes.shared.ink.strokeBounds
 import app.bestnotes.shared.model.InkStroke
 import app.bestnotes.shared.model.Page
 import app.bestnotes.shared.model.Point
+import app.bestnotes.shared.model.Templates
 import app.bestnotes.shared.model.TextItem
 import app.bestnotes.shared.perf.DeviceTier
 import app.bestnotes.shared.perf.qualityFor
@@ -202,6 +203,13 @@ class MissionCoreTest {
         assertEquals(listOf(p2.id, p3.id, nb.pageIds.first()), repo.library.notebooks[nb.id]!!.pageIds)
         assertFalse(repo.reorderPage(nb.id, 0, 9))
 
+        // The Pizarra (whiteboard) template opens directly on the infinite canvas.
+        val board = repo.createNotebook("whiteboard")
+        assertTrue(board.infiniteCanvas)
+        assertTrue(Templates.get("whiteboard").infinite)
+        assertEquals("Pizarra", board.title)
+        assertFalse(repo.createNotebook("blank").infiniteCanvas)
+
         val updated = repo.setInfiniteCanvas(nb.id, true)
         assertNotNull(updated)
         assertTrue(updated.infiniteCanvas)
@@ -371,6 +379,9 @@ class MissionCoreTest {
         assertEquals("Pages", AppStrings.translate("Páginas", "en"))
         assertEquals("AI", AppStrings.translate("IA", "en"))
         assertEquals("Más", AppStrings.translate("Más", "es"))
+        assertEquals("Whiteboard", AppStrings.translate("Pizarra", "en"))
+        assertEquals("Infinite canvas for ideas and mind maps.", AppStrings.translate("Lienzo infinito para ideas y esquemas.", "en"))
+        assertEquals("Rename folder", AppStrings.translate("Renombrar carpeta", "en"))
         assertEquals("Privacy policy", AppStrings.translateDynamic("Política de privacidad", "en"))
         assertEquals("Page 4", AppStrings.translateDynamic("Página 4", "en"))
         assertEquals("Page 2 of 9", AppStrings.translateDynamic("Página 2 de 9", "en"))
