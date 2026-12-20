@@ -80,6 +80,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -198,6 +199,8 @@ fun NotebookScreen(
     var showPenDialog by remember { mutableStateOf(false) }
     var showRename by remember { mutableStateOf(false) }
     var showAi by remember { mutableStateOf(false) }
+    val aiSession = remember { AiSession() }
+    val aiScope = rememberCoroutineScope()
     var showSticker by remember { mutableStateOf(false) }
     var showStudy by remember { mutableStateOf(false) }
     var showSearch by remember { mutableStateOf(false) }
@@ -902,6 +905,16 @@ fun NotebookScreen(
                 onClose = { closePomodoroFloating() },
             )
         }
+        if (aiSession.floating) {
+            FloatingAiWindow(
+                session = aiSession,
+                settings = settings,
+                pageText = pageText(page),
+                scope = aiScope,
+                onInsert = { insertAiText(it) },
+                onClose = { aiSession.floating = false },
+            )
+        }
     }
 
     if (showPenDialog) {
@@ -916,7 +929,13 @@ fun NotebookScreen(
         AiDialog(
             settings = settings,
             pageText = pageText(page),
+            session = aiSession,
+            scope = aiScope,
             onInsert = { insertAiText(it) },
+            onOpenFloating = {
+                showAi = false
+                aiSession.floating = true
+            },
             onDismiss = { showAi = false },
         )
     }
