@@ -119,7 +119,7 @@ final class LibraryStore: ObservableObject {
             updatedAt: stamp,
             lastOpenedAt: stamp,
             pageIds: [page.id],
-            infiniteCanvas: template.infinite
+            infiniteCanvas: template.id == "whiteboard"
         )
         library.pages[page.id] = page
         library.notebooks[notebook.id] = notebook

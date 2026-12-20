@@ -208,6 +208,7 @@ class MissionCoreTest {
         assertTrue(board.infiniteCanvas)
         assertTrue(Templates.get("whiteboard").infinite)
         assertEquals("Pizarra", board.title)
+        assertEquals("blank", Templates.get("no-existe").id)
         assertFalse(repo.createNotebook("blank").infiniteCanvas)
 
         val updated = repo.setInfiniteCanvas(nb.id, true)

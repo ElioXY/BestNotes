@@ -111,7 +111,7 @@ object Templates {
         ),
     )
 
-    fun get(id: String): StudentTemplate = all.firstOrNull { it.id == id } ?: all.first()
+    fun get(id: String): StudentTemplate = all.firstOrNull { it.id == id } ?: all.first { it.id == "blank" }
 
     private fun text(
         x: Double,
