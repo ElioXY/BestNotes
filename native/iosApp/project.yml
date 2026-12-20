@@ -8,8 +8,8 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.9"
-    MARKETING_VERSION: "2.2.7"
-    CURRENT_PROJECT_VERSION: "227"
+    MARKETING_VERSION: "2.2.8"
+    CURRENT_PROJECT_VERSION: "228"
 
 targets:
   BestNotes:
@@ -45,8 +45,8 @@ targets:
       path: BestNotes/Info.plist
       properties:
         CFBundleDisplayName: BestNotes
-        CFBundleShortVersionString: "2.2.7"
-        CFBundleVersion: "227"
+        CFBundleShortVersionString: "2.2.8"
+        CFBundleVersion: "228"
         CFBundleDevelopmentRegion: es
         ITSAppUsesNonExemptEncryption: false
         CFBundleLocalizations: [es, en]
