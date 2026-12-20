@@ -53,6 +53,9 @@ Apps nativas reales para Android e iOS. La interfaz usa Jetpack Compose y SwiftU
 ### Navegador, YouTube y estudio
 - **Ventana flotante nativa:** navegador web y vídeos de YouTube se abren dentro de BestNotes en un panel que se puede arrastrar y redimensionar, con barra de direcciones, botón Ir y botón de cerrar. Acepta direcciones web, búsquedas y enlaces de YouTube (que se convierten en vídeo incrustado). Se abre desde el menú «Más» de iOS (botones Navegador y YouTube), desde la barra de herramientas de Android (Navegador y YouTube) o desde Herramientas de estudio → «Navegador y YouTube». En Android usa WebView; en iOS usa WKWebView. El contenido web se muestra con WebKit/WebView; el contenedor y el resto de la app son nativos.
 - **Barra superior personalizable:** en el menú «Más» (iOS) y en el botón de ajustes de la barra superior (Android) se eligen hasta 5 accesos y su orden: Renombrar cuaderno, Añadir página, Compartir, Lienzo infinito/Modo páginas, Buscar, IA, Estudio, Páginas, Imagen, Cámara, Sticker, Grabar, Navegador y YouTube. Se guarda en el dispositivo. En iOS los mismos accesos se aplican también a la cabecera compacta de la vista dividida.
+- **Menú del botón + (iOS):** el botón flotante + de la biblioteca abre Crear cuaderno, Pizarras (lienzo infinito), Documento de texto, Importar documentos (PDF o texto) y Crear carpeta. Lo creado se coloca en la carpeta seleccionada.
+- **Documentos de texto (iOS):** cuadernos con un editor de texto a pantalla completa, guardado automático, recuento de palabras, distintivo «Texto» en la tarjeta y exportación a PDF y Markdown.
+- **Zoom de página (iOS):** pinza de dos dedos con el papel y la tinta sincronizados, más controles −, porcentaje (toca para volver al 100 %) y + (75–300 %).
 - **Barra inferior fija y centrada (iOS):** las acciones de la página (IA, Estudio, Buscar, Páginas, Imagen, Cámara, Sticker y Grabar) están en una barra fija y centrada con tarjeta redonda, y el botón «Más» abre Navegador y YouTube. El botón «Compartir» está en la barra superior junto al lápiz y al «+». Los botones de escritura usan píldoras azul claro con pulsación animada.
 - **Asistente de IA flotante:** la hoja (iOS) y el diálogo (Android) de IA tienen el botón «Abrir en flotante», que pasa la conversación a una ventana arrastrable sobre la página. La ventana sigue abierta mientras escribes y permite Resumir, Corregir, Traducir a inglés, Preguntar, Limpiar e Insertar en la página.
 - **Pomodoro personalizable y flotante:** tiempo de 5 a 180 minutos (presets de 5, 15, 25, 45 y 60 min y pasos de 5 con − / +), guardado en el dispositivo. Al iniciar se muestra una ventanita flotante arrastrable sobre la página con reloj, pausa, reinicio, barra de progreso y aviso «¡Tiempo!»; sigue corriendo mientras escribes. Tareas guardadas en el dispositivo.
@@ -73,7 +76,7 @@ Apps nativas reales para Android e iOS. La interfaz usa Jetpack Compose y SwiftU
 - Política de privacidad pública: https://elioxy.github.io/BestNotes/privacy.html
 - En la app: **Ajustes → Privacidad y soporte** abre la política de privacidad y el soporte en Android e iOS.
 - Guía de publicación, firma y secretos: `docs/PUBLISH.md`; ficha de tienda: `docs/STORE.md`.
-- El release `v2.2.10` incluye `BestNotes-android.apk`, `BestNotes-android.aab` (firmado para Google Play) y `BestNotes-unsigned.ipa` (con `PrivacyInfo.xcprivacy`).
+- El release `v2.2.11` incluye `BestNotes-android.apk`, `BestNotes-android.aab` (firmado para Google Play) y `BestNotes-unsigned.ipa` (con `PrivacyInfo.xcprivacy`).
 
 ## Compilar
 

@@ -55,6 +55,12 @@ struct LibraryView: View {
         return "all"
     }
 
+    /// Folder chosen in the filter bar, so new items created from + land inside it.
+    private var currentFolderId: String? {
+        let filter = effectiveFolderFilter
+        return filter == "all" || filter == "none" ? nil : filter
+    }
+
     private var notebooks: [NotebookData] {
         let q = query.trimmingCharacters(in: .whitespacesAndNewlines)
         let filter = effectiveFolderFilter
@@ -109,8 +115,7 @@ struct LibraryView: View {
                             HStack(spacing: 10) {
                                 ForEach(Templates.all.filter { $0.quickStart }) { template in
                                     Button {
-                                        let nb = store.createNotebook(templateId: template.id)
-                                        path.append(nb.id)
+                                        createAndOpen(templateId: template.id)
                                     } label: {
                                         VStack(alignment: .leading, spacing: 6) {
                                             RoundedRectangle(cornerRadius: 11)
@@ -211,9 +216,36 @@ struct LibraryView: View {
                 }
             }
 
-            Button {
-                let nb = store.createNotebook(templateId: "blank")
-                path.append(nb.id)
+            Menu {
+                Button {
+                    createAndOpen(templateId: "blank")
+                } label: {
+                    Label(L("Crear cuaderno"), systemImage: "book")
+                }
+                Button {
+                    createAndOpen(templateId: "whiteboard")
+                } label: {
+                    Label(L("Pizarras"), systemImage: "pencil.and.outline")
+                }
+                Button {
+                    let nb = store.createTextDocument(folderId: currentFolderId)
+                    store.openNotebook(nb.id)
+                    path.append(nb.id)
+                } label: {
+                    Label(L("Documento de texto"), systemImage: "doc.text")
+                }
+                Divider()
+                Button {
+                    showPdfImporter = true
+                } label: {
+                    Label(L("Importar documentos"), systemImage: "arrow.down.doc")
+                }
+                Button {
+                    folderDraft = ""
+                    showNewFolder = true
+                } label: {
+                    Label(L("Crear carpeta"), systemImage: "folder.badge.plus")
+                }
             } label: {
                 Image(systemName: "plus")
                     .font(.system(size: 22, weight: .semibold))
@@ -223,7 +255,7 @@ struct LibraryView: View {
                     .clipShape(Circle())
                     .shadow(color: .black.opacity(0.22), radius: 8, y: 4)
             }
-            .accessibilityLabel(Text("Nuevo cuaderno"))
+            .accessibilityLabel(Text(L("Crear")))
             .padding(20)
         }
         .toolbar(.hidden, for: .navigationBar)
@@ -231,8 +263,8 @@ struct LibraryView: View {
             SettingsView(store: store)
                 .environmentObject(appSettings)
         }
-        .fileImporter(isPresented: $showPdfImporter, allowedContentTypes: [.pdf]) { result in
-            handlePdfImport(result)
+        .fileImporter(isPresented: $showPdfImporter, allowedContentTypes: [.pdf, .plainText]) { result in
+            handleDocumentImport(result)
         }
         .alert("BestNotes", isPresented: Binding(get: { message != nil }, set: { if !$0 { message = nil } })) {
             Button("Aceptar", role: .cancel) { message = nil }
@@ -249,19 +281,6 @@ struct LibraryView: View {
                 ForEach(folders) { folder in
                     folderChip(folder.name, id: folder.id)
                 }
-                Button {
-                    folderDraft = ""
-                    showNewFolder = true
-                } label: {
-                    Label(L("Nueva carpeta"), systemImage: "folder.badge.plus")
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundColor(Color(hex: "#274F91"))
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 7)
-                        .background(Color(hex: "#E3ECFB"))
-                        .clipShape(RoundedRectangle(cornerRadius: 12))
-                }
-                .accessibilityLabel(Text(L("Nueva carpeta")))
                 if let currentFolder = store.library.folders[effectiveFolderFilter] {
                     Button {
                         renameFolderDraft = currentFolder.name
@@ -347,15 +366,6 @@ struct LibraryView: View {
             }
             Spacer()
             Button {
-                showPdfImporter = true
-            } label: {
-                Image(systemName: "doc.badge.plus")
-                    .font(.system(size: 19, weight: .semibold))
-                    .foregroundColor(.white)
-                    .frame(width: 38, height: 38)
-            }
-            .accessibilityLabel(Text("Importar PDF"))
-            Button {
                 showSettings = true
             } label: {
                 Image(systemName: "gearshape")
@@ -391,14 +401,9 @@ struct LibraryView: View {
                         .padding(6)
                     Spacer(minLength: 0)
                     if nb.infiniteCanvas {
-                        Text(L("Pizarra"))
-                            .font(.system(size: 8, weight: .bold))
-                            .foregroundColor(.white)
-                            .padding(.horizontal, 5)
-                            .padding(.vertical, 2)
-                            .background(Color.black.opacity(0.28))
-                            .clipShape(Capsule())
-                            .padding(5)
+                        cardBadge(L("Pizarra"))
+                    } else if store.isTextNotebook(nb) {
+                        cardBadge(L("Texto"))
                     }
                 }
             }
@@ -414,9 +419,28 @@ struct LibraryView: View {
         }
     }
 
+    private func cardBadge(_ text: String) -> some View {
+        Text(text)
+            .font(.system(size: 8, weight: .bold))
+            .foregroundColor(.white)
+            .padding(.horizontal, 5)
+            .padding(.vertical, 2)
+            .background(Color.black.opacity(0.28))
+            .clipShape(Capsule())
+            .padding(5)
+    }
+
+    private func createAndOpen(templateId: String) {
+        let nb = store.createNotebook(templateId: templateId, folderId: currentFolderId)
+        store.openNotebook(nb.id)
+        path.append(nb.id)
+    }
+
     private func notebookMeta(_ nb: NotebookData) -> String {
         let base: String
-        if nb.infiniteCanvas {
+        if store.isTextNotebook(nb) {
+            base = L("Documento de texto")
+        } else if nb.infiniteCanvas {
             base = L("Pizarra")
         } else if nb.pageIds.count == 1 {
             base = L("1 página")
@@ -429,23 +453,33 @@ struct LibraryView: View {
         return base
     }
 
-    private func handlePdfImport(_ result: Result<URL, Error>) {
+    private func handleDocumentImport(_ result: Result<URL, Error>) {
         switch result {
         case .failure:
-            message = "No se pudo abrir el archivo PDF."
+            message = "No se pudo abrir el archivo."
         case .success(let url):
             let scoped = url.startAccessingSecurityScopedResource()
             defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-            guard let data = try? Data(contentsOf: url) else {
-                message = "No se pudo leer el PDF."
+            if url.pathExtension.lowercased() == "pdf" {
+                guard let data = try? Data(contentsOf: url) else {
+                    message = "No se pudo leer el PDF."
+                    return
+                }
+                let name = url.lastPathComponent
+                guard let info = PDFStore.shared.importPDF(data: data, name: name) else {
+                    message = "El PDF no es válido o está cifrado."
+                    return
+                }
+                let nb = store.importPdfNotebook(pdfId: info.id, name: info.name, size: info.size, pageCount: info.pageCount, folderId: currentFolderId)
+                store.openNotebook(nb.id)
+                path.append(nb.id)
                 return
             }
-            let name = url.lastPathComponent
-            guard let info = PDFStore.shared.importPDF(data: data, name: name) else {
-                message = "El PDF no es válido o está cifrado."
+            guard let data = try? Data(contentsOf: url), let text = String(data: data, encoding: .utf8) else {
+                message = "No se pudo leer el archivo."
                 return
             }
-            let nb = store.importPdfNotebook(pdfId: info.id, name: info.name, size: info.size, pageCount: info.pageCount)
+            let nb = store.createTextDocument(title: url.deletingPathExtension().lastPathComponent, text: text, folderId: currentFolderId)
             store.openNotebook(nb.id)
             path.append(nb.id)
         }

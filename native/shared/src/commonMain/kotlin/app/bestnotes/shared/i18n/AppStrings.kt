@@ -482,7 +482,17 @@ No se pudo reproducir el audio.=Could not play the audio.
 Política de privacidad=Privacy policy
 Soporte=Support
 Privacidad y soporte=Privacy and support
-BestNotes 2.2.10 · Apps nativas Android e iOS con lógica KMP compartida.=BestNotes 2.2.10 · Native Android and iOS apps with shared KMP logic.
+Crear cuaderno=Create notebook
+Pizarras=Whiteboards
+Importar documentos=Import documents
+Crear carpeta=Create folder
+Documento de texto=Text document
+Empieza a escribir…=Start typing…
+Guardado automático=Saved automatically
+1 palabra=1 word
+%lld palabras=%lld words
+Restablecer zoom=Reset zoom
+BestNotes 2.2.11 · Apps nativas Android e iOS con lógica KMP compartida.=BestNotes 2.2.11 · Native Android and iOS apps with shared KMP logic.
     """.trimIndent()
 
     private val bySpanish: Map<String, String> = buildMap {
