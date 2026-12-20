@@ -157,9 +157,9 @@ jobs:
       - name: Create or update GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          name: BestNotes 2.2.8 (nativo, listo para tiendas)
+          name: BestNotes 2.2.9 (nativo, listo para tiendas)
           body: |
-            ## BestNotes 2.2.8 nativo — listo para tiendas
+            ## BestNotes 2.2.9 nativo — listo para tiendas
 
             Apps nativas para Android e iOS. La interfaz usa Jetpack Compose y SwiftUI; no usa HTML/CSS.
 
@@ -174,7 +174,10 @@ jobs:
             - AAB firmado para Google Play (Play App Signing) e IPA con `PrivacyInfo.xcprivacy` y `ITSAppUsesNonExemptEncryption = false`.
             - Workflow `iOS App Store (signed)` listo para archivar y subir a TestFlight cuando se añadan los secretos de Apple Developer.
 
-            ### Novedades 2.2.8
+            ### Novedades 2.2.9
+            - **Barra superior personalizable:** nueva opción «Personalizar barra» (en el menú «Más» de iOS y en el botón de ajustes de la barra superior de Android) para elegir hasta 5 accesos y ordenarlos: Renombrar cuaderno, Añadir página, Compartir, Lienzo infinito/Modo páginas, Buscar, IA, Estudio, Páginas, Imagen, Cámara, Sticker, Grabar, Navegador y YouTube. La elección se guarda en el dispositivo.
+
+            ### Incluido desde 2.2.8
             - **Barra inferior fija y centrada en iOS:** las acciones de la página (IA, Estudio, Buscar, Páginas, Imagen, Cámara, Sticker y Grabar) vuelven a estar visibles en una barra fija y centrada en la parte inferior, con un botón «Más» para Navegador y YouTube. En pantallas estrechas la barra se desplaza en horizontal.
             - **Compartir arriba:** el botón «Compartir» está ahora en la barra superior, junto al lápiz y al «+», también en la vista dividida.
             - **Botones rediseñados:** barra inferior con tarjeta redonda, iconos en cápsulas azul claro y botones de escritura en forma de píldora, con pulsación animada.
