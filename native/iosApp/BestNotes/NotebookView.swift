@@ -112,6 +112,12 @@ struct NotebookView: View {
                 }
                 .accessibilityLabel(Text("Añadir página"))
                 Button {
+                    showShare = true
+                } label: {
+                    Image(systemName: "square.and.arrow.up")
+                }
+                .accessibilityLabel(Text(L("Compartir")))
+                Button {
                     store.setInfiniteCanvas(notebookId, !infiniteCanvas)
                 } label: {
                     Image(systemName: infiniteCanvas ? "doc.on.doc" : "arrow.up.left.and.arrow.down.right")
@@ -254,6 +260,14 @@ struct NotebookView: View {
                 .font(.system(size: 13, weight: .bold))
                 .lineLimit(1)
             Spacer(minLength: 4)
+            Button {
+                showShare = true
+            } label: {
+                Image(systemName: "square.and.arrow.up")
+                    .font(.system(size: 13, weight: .bold))
+                    .frame(width: 28, height: 30)
+            }
+            .accessibilityLabel(Text(L("Compartir")))
             Button {
                 if store.addPage(to: notebookId) != nil {
                     pageIndex = max(0, (store.library.notebooks[notebookId]?.pageIds.count ?? 1) - 1)
@@ -478,46 +492,59 @@ struct NotebookView: View {
         .overlay(Divider(), alignment: .bottom)
     }
 
-    /// Compact bottom bar: all page actions live in one "More" menu.
+    /// Fixed, centred bottom dock with the page actions.
     private func dock(_ page: PageData) -> some View {
-        HStack {
-            Spacer()
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 0) {
+                Spacer(minLength: 0)
+                dockRow(page)
+                Spacer(minLength: 0)
+            }
+            ScrollView(.horizontal, showsIndicators: false) {
+                dockRow(page).padding(.horizontal, 6)
+            }
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 6)
+        .background(Color(hex: "#F3ECDD"))
+        .overlay(Divider(), alignment: .top)
+    }
+
+    private func dockRow(_ page: PageData) -> some View {
+        HStack(spacing: 2) {
+            DockButton(icon: "sparkles", label: L("IA")) { showAi = true }
+            DockButton(icon: "timer", label: L("Estudio")) { showStudy = true }
+            DockButton(icon: "magnifyingglass", label: L("Buscar")) { showSearch = true }
+            DockButton(icon: "doc.on.doc", label: L("Páginas")) { showPages = true }
+            DockButton(icon: "photo", label: L("Imagen")) { showPhotoPicker = true }
+            DockButton(icon: "camera", label: L("Cámara")) { showCamera = true }
+            DockButton(icon: "face.smiling", label: L("Sticker")) { showSticker = true }
+            DockButton(
+                icon: audio.isRecording ? "stop.fill" : "mic.fill",
+                label: audio.isRecording ? L("Detener") : L("Grabar"),
+                active: audio.isRecording,
+                tint: Color(hex: "#D92D20")
+            ) {
+                toggleRecording(page)
+            }
             Menu {
-                Button { showAi = true } label: { Label(L("IA"), systemImage: "sparkles") }
-                Button { showStudy = true } label: { Label(L("Estudio"), systemImage: "timer") }
-                Button { showSearch = true } label: { Label(L("Buscar"), systemImage: "magnifyingglass") }
-                Button { showPages = true } label: { Label(L("Páginas"), systemImage: "doc.on.doc") }
-                Divider()
                 Button { openFloatingBrowser("https://www.google.com", L("Navegador")) } label: { Label(L("Navegador"), systemImage: "globe") }
                 Button { openFloatingBrowser("https://www.youtube.com", "YouTube") } label: { Label("YouTube", systemImage: "play.rectangle") }
-                Divider()
-                Button { showShare = true } label: { Label(L("Compartir"), systemImage: "square.and.arrow.up") }
-                Button { showPhotoPicker = true } label: { Label(L("Imagen"), systemImage: "photo") }
-                Button { showCamera = true } label: { Label(L("Cámara"), systemImage: "camera") }
-                Button { showSticker = true } label: { Label(L("Sticker"), systemImage: "face.smiling") }
-                Divider()
-                Button { toggleRecording(page) } label: {
-                    Label(audio.isRecording ? L("Detener") : L("Grabar"), systemImage: audio.isRecording ? "stop.circle.fill" : "mic.circle")
-                }
             } label: {
-                HStack(spacing: 6) {
-                    Image(systemName: "ellipsis.circle")
-                        .font(.system(size: 17, weight: .semibold))
-                    Text(L("Más"))
-                        .font(.system(size: 13, weight: .semibold))
-                }
-                .foregroundColor(audio.isRecording ? .white : Color(hex: "#274F91"))
-                .padding(.horizontal, 14)
-                .padding(.vertical, 7)
-                .background(audio.isRecording ? Color(hex: "#D92D20") : Color(hex: "#F1E9DA"))
-                .clipShape(RoundedRectangle(cornerRadius: 12))
+                DockLabel(icon: "ellipsis.circle", label: L("Más"), active: false, tint: Color(hex: "#2F6FED"))
             }
             .accessibilityLabel(Text(L("Más herramientas")))
         }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 5)
-        .background(Color(hex: "#FFFDF9"))
-        .overlay(Divider(), alignment: .top)
+        .padding(6)
+        .background(
+            RoundedRectangle(cornerRadius: 22, style: .continuous)
+                .fill(Color(hex: "#FFFDF9"))
+                .shadow(color: .black.opacity(0.12), radius: 7, y: 2)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 22, style: .continuous)
+                .stroke(Color(hex: "#274F91").opacity(0.10), lineWidth: 1)
+        )
     }
 
     private func openFloatingBrowser(_ urlString: String, _ title: String) {
@@ -657,6 +684,57 @@ struct SplitNotebookScreen: View {
     }
 }
 
+private struct DockLabel: View {
+    let icon: String
+    let label: String
+    let active: Bool
+    let tint: Color
+
+    var body: some View {
+        VStack(spacing: 4) {
+            Image(systemName: icon)
+                .font(.system(size: 17, weight: .semibold))
+                .frame(width: 36, height: 30)
+                .background(active ? Color.white.opacity(0.2) : tint.opacity(0.12))
+                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+            Text(label)
+                .font(.system(size: 10, weight: .semibold))
+                .lineLimit(1)
+        }
+        .foregroundColor(active ? .white : Color(hex: "#274F91"))
+        .frame(width: 56, height: 54)
+        .background(active ? tint : Color.clear)
+        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+    }
+}
+
+private struct DockButton: View {
+    let icon: String
+    let label: String
+    var active: Bool = false
+    var tint: Color = Color(hex: "#2F6FED")
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            DockLabel(icon: icon, label: label, active: active, tint: tint)
+        }
+        .buttonStyle(PressScaleButtonStyle())
+        .accessibilityLabel(Text(label))
+        .accessibilityAddTraits(active ? .isSelected : [])
+    }
+}
+
+private struct PressScaleButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed ? 0.93 : 1)
+            .opacity(configuration.isPressed ? 0.8 : 1)
+            .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
+    }
+}
+
 private struct PencilToolChip: View {
     let icon: String
     let label: String
@@ -667,18 +745,25 @@ private struct PencilToolChip: View {
         Button(action: action) {
             HStack(spacing: 5) {
                 Image(systemName: icon)
-                    .font(.system(size: 15, weight: .semibold))
+                    .font(.system(size: 14, weight: .semibold))
                 Text(label)
                     .font(.system(size: 12, weight: .semibold))
                     .lineLimit(1)
             }
             .foregroundColor(selected ? .white : Color(hex: "#274F91"))
-            .padding(.horizontal, 11)
+            .padding(.horizontal, 12)
             .padding(.vertical, 7)
-            .background(selected ? Color(hex: "#2F6FED") : Color(hex: "#F1E9DA"))
-            .clipShape(RoundedRectangle(cornerRadius: 11))
+            .background(
+                Capsule(style: .continuous)
+                    .fill(selected ? Color(hex: "#2F6FED") : Color(hex: "#EAF1FB"))
+            )
+            .overlay(
+                Capsule(style: .continuous)
+                    .stroke(selected ? Color.clear : Color(hex: "#274F91").opacity(0.12), lineWidth: 1)
+            )
+            .shadow(color: selected ? Color(hex: "#2F6FED").opacity(0.30) : .clear, radius: 4, y: 2)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressScaleButtonStyle())
         .accessibilityLabel(Text(label))
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
