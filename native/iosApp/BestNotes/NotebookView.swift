@@ -18,6 +18,8 @@ struct NotebookView: View {
     @State private var floating: FloatingTarget? = nil
     @StateObject private var pomodoro = PomodoroController()
     @StateObject private var ai = AIAssistantController()
+    @AppStorage("bestnotes.topbar.shortcuts.v1") private var topBarShortcutsRaw = TopBarShortcut.defaultRaw
+    @State private var showTopBarEditor = false
 
     @State private var pageIndex = 0
     @State private var showRename = false
@@ -97,32 +99,9 @@ struct NotebookView: View {
         .toolbarColorScheme(.dark, for: .navigationBar)
         .toolbar {
             ToolbarItemGroup(placement: .navigationBarTrailing) {
-                Button {
-                    titleDraft = notebook?.title ?? ""
-                    showRename = true
-                } label: {
-                    Image(systemName: "pencil")
+                ForEach(topBarShortcuts) { shortcut in
+                    topBarButton(shortcut)
                 }
-                Button {
-                    if store.addPage(to: notebookId) != nil {
-                        pageIndex = max(0, (store.library.notebooks[notebookId]?.pageIds.count ?? 1) - 1)
-                    }
-                } label: {
-                    Image(systemName: "plus")
-                }
-                .accessibilityLabel(Text("Añadir página"))
-                Button {
-                    showShare = true
-                } label: {
-                    Image(systemName: "square.and.arrow.up")
-                }
-                .accessibilityLabel(Text(L("Compartir")))
-                Button {
-                    store.setInfiniteCanvas(notebookId, !infiniteCanvas)
-                } label: {
-                    Image(systemName: infiniteCanvas ? "doc.on.doc" : "arrow.up.left.and.arrow.down.right")
-                }
-                .accessibilityLabel(Text(LocalizedStringKey(infiniteCanvas ? "Modo páginas" : "Lienzo infinito")))
             }
         }
         .onAppear {
@@ -215,6 +194,9 @@ struct NotebookView: View {
         }
         .sheet(isPresented: $showShare) {
             NotebookShareSheet(title: notebook?.title ?? L("Cuaderno"), pages: pages, pageIndex: pageIndex)
+        }
+        .sheet(isPresented: $showTopBarEditor) {
+            TopBarShortcutsSheet(selection: topBarShortcutsBinding)
         }
         .fullScreenCover(isPresented: $showSplit) {
             if let rightId = splitRightId {
@@ -528,6 +510,8 @@ struct NotebookView: View {
                 toggleRecording(page)
             }
             Menu {
+                Button { showTopBarEditor = true } label: { Label(L("Personalizar barra"), systemImage: "slider.horizontal.3") }
+                Divider()
                 Button { openFloatingBrowser("https://www.google.com", L("Navegador")) } label: { Label(L("Navegador"), systemImage: "globe") }
                 Button { openFloatingBrowser("https://www.youtube.com", "YouTube") } label: { Label("YouTube", systemImage: "play.rectangle") }
             } label: {
@@ -545,6 +529,71 @@ struct NotebookView: View {
             RoundedRectangle(cornerRadius: 22, style: .continuous)
                 .stroke(Color(hex: "#274F91").opacity(0.10), lineWidth: 1)
         )
+    }
+
+    private var topBarShortcuts: [TopBarShortcut] {
+        TopBarShortcut.decode(topBarShortcutsRaw)
+    }
+
+    private var topBarShortcutsBinding: Binding<[TopBarShortcut]> {
+        Binding(
+            get: { topBarShortcuts },
+            set: { topBarShortcutsRaw = TopBarShortcut.encode($0) }
+        )
+    }
+
+    @ViewBuilder
+    private func topBarButton(_ shortcut: TopBarShortcut) -> some View {
+        Button {
+            runTopBarShortcut(shortcut)
+        } label: {
+            Image(systemName: shortcut.icon(infiniteCanvas: infiniteCanvas, recording: audio.isRecording))
+        }
+        .accessibilityLabel(Text(L(shortcutAccessibilityLabel(shortcut))))
+    }
+
+    private func shortcutAccessibilityLabel(_ shortcut: TopBarShortcut) -> String {
+        switch shortcut {
+        case .canvasToggle: return infiniteCanvas ? "Modo páginas" : "Lienzo infinito"
+        case .record: return audio.isRecording ? "Detener" : "Grabar"
+        default: return shortcut.title
+        }
+    }
+
+    private func runTopBarShortcut(_ shortcut: TopBarShortcut) {
+        switch shortcut {
+        case .rename:
+            titleDraft = notebook?.title ?? ""
+            showRename = true
+        case .addPage:
+            if store.addPage(to: notebookId) != nil {
+                pageIndex = max(0, (store.library.notebooks[notebookId]?.pageIds.count ?? 1) - 1)
+            }
+        case .share:
+            showShare = true
+        case .canvasToggle:
+            store.setInfiniteCanvas(notebookId, !infiniteCanvas)
+        case .search:
+            showSearch = true
+        case .ai:
+            showAi = true
+        case .study:
+            showStudy = true
+        case .pages:
+            showPages = true
+        case .image:
+            showPhotoPicker = true
+        case .camera:
+            showCamera = true
+        case .sticker:
+            showSticker = true
+        case .record:
+            if let page { toggleRecording(page) }
+        case .browser:
+            openFloatingBrowser("https://www.google.com", L("Navegador"))
+        case .youtube:
+            openFloatingBrowser("https://www.youtube.com", "YouTube")
+        }
     }
 
     private func openFloatingBrowser(_ urlString: String, _ title: String) {

@@ -198,6 +198,9 @@ fun NotebookScreen(
     var selectionIds by remember(notebookId) { mutableStateOf<Set<String>>(emptySet()) }
     var showPenDialog by remember { mutableStateOf(false) }
     var showRename by remember { mutableStateOf(false) }
+    var showTopBar by remember { mutableStateOf(false) }
+    val topBarPrefs = remember { context.getSharedPreferences(TopBarShortcut.PREFS, Context.MODE_PRIVATE) }
+    var topBarShortcuts by remember { mutableStateOf(loadTopBarShortcuts(topBarPrefs)) }
     var showAi by remember { mutableStateOf(false) }
     val aiSession = remember { AiSession() }
     val aiScope = rememberCoroutineScope()
@@ -467,6 +470,35 @@ fun NotebookScreen(
         if (granted) toggleRecording() else notice = "Activa el permiso de micrófono para grabar audio."
     }
 
+    fun toggleInfiniteCanvas() {
+        val next = !infinite
+        repository.setInfiniteCanvas(notebookId, next)
+        notebook = repository.library.notebooks[notebookId]
+        infinite = next
+        selectionIds = emptySet()
+        onLibraryChanged()
+    }
+
+    fun runTopBarShortcut(shortcut: TopBarShortcut) {
+        when (shortcut) {
+            TopBarShortcut.SEARCH -> showSearch = true
+            TopBarShortcut.CANVAS -> toggleInfiniteCanvas()
+            TopBarShortcut.PAGES -> showPages = true
+            TopBarShortcut.SHARE -> showShare = true
+            TopBarShortcut.RENAME -> showRename = true
+            TopBarShortcut.ADD_PAGE -> {
+                repository.addPage(notebookId)
+                refreshPages(pages.size)
+            }
+            TopBarShortcut.AI -> showAi = true
+            TopBarShortcut.STUDY -> showStudy = true
+            TopBarShortcut.STICKER -> showSticker = true
+            TopBarShortcut.RECORD -> if (recording) toggleRecording() else recordPermission.launch(Manifest.permission.RECORD_AUDIO)
+            TopBarShortcut.BROWSER -> floating = FloatingTarget("https://www.google.com", "Navegador")
+            TopBarShortcut.YOUTUBE -> floating = FloatingTarget("https://www.youtube.com", "YouTube")
+        }
+    }
+
     Box(
         modifier = modifier
             .fillMaxSize()
@@ -510,21 +542,24 @@ fun NotebookScreen(
                         color = Color.White.copy(alpha = 0.75f),
                     )
                 }
-                if (!compact) {
-                    IconButton(onClick = { showSearch = true }) { Icon(Icons.Rounded.Search, contentDescription = "Buscar en el cuaderno") }
-                }
-                IconButton(onClick = {
-                    val next = !infinite
-                    repository.setInfiniteCanvas(notebookId, next)
-                    notebook = repository.library.notebooks[notebookId]
-                    infinite = next
-                    selectionIds = emptySet()
-                    onLibraryChanged()
-                }) { Icon(Icons.Rounded.ZoomOutMap, contentDescription = AppStrings.t(if (infinite) "canvas.paged" else "canvas.infinite", language)) }
-                IconButton(onClick = { showPages = true }) { Icon(Icons.Rounded.Description, contentDescription = "Páginas y papel") }
-                if (!compact) {
-                    IconButton(onClick = { showShare = true }) { Icon(Icons.Rounded.Share, contentDescription = "Compartir y exportar") }
-                    IconButton(onClick = { showRename = true }) { Icon(Icons.Rounded.Edit, contentDescription = "Renombrar cuaderno") }
+                if (compact) {
+                    IconButton(onClick = { toggleInfiniteCanvas() }) { Icon(Icons.Rounded.ZoomOutMap, contentDescription = AppStrings.t(if (infinite) "canvas.paged" else "canvas.infinite", language)) }
+                    IconButton(onClick = { showPages = true }) { Icon(Icons.Rounded.Description, contentDescription = "Páginas y papel") }
+                } else {
+                    for (shortcut in topBarShortcuts) {
+                        val label = when (shortcut) {
+                            TopBarShortcut.CANVAS -> AppStrings.t(if (infinite) "canvas.paged" else "canvas.infinite", language)
+                            TopBarShortcut.RECORD -> if (recording) "Detener grabación" else "Grabar audio"
+                            else -> shortcut.title
+                        }
+                        IconButton(onClick = { runTopBarShortcut(shortcut) }) {
+                            Icon(
+                                if (shortcut == TopBarShortcut.RECORD && recording) Icons.Rounded.Stop else shortcut.icon,
+                                contentDescription = label,
+                            )
+                        }
+                    }
+                    IconButton(onClick = { showTopBar = true }) { Icon(Icons.Rounded.Tune, contentDescription = "Personalizar barra") }
                 }
             }
         }
@@ -1016,6 +1051,17 @@ fun NotebookScreen(
             },
             onPomodoroReset = { resetPomodoro() },
             onDismiss = { showStudy = false },
+        )
+    }
+
+    if (showTopBar) {
+        TopBarSettingsDialog(
+            selection = topBarShortcuts,
+            onChange = { next ->
+                topBarShortcuts = next
+                saveTopBarShortcuts(topBarPrefs, next)
+            },
+            onDismiss = { showTopBar = false },
         )
     }
 
