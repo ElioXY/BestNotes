@@ -28,6 +28,7 @@ import app.bestnotes.shared.model.Templates
 import app.bestnotes.shared.model.TextItem
 import app.bestnotes.shared.perf.DeviceTier
 import app.bestnotes.shared.perf.qualityFor
+import app.bestnotes.shared.study.Pomodoro
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -383,6 +384,10 @@ class MissionCoreTest {
         assertEquals("Whiteboard", AppStrings.translate("Pizarra", "en"))
         assertEquals("Infinite canvas for ideas and mind maps.", AppStrings.translate("Lienzo infinito para ideas y esquemas.", "en"))
         assertEquals("Rename folder", AppStrings.translate("Renombrar carpeta", "en"))
+        assertEquals("Custom time", AppStrings.translate("Personalizar tiempo", "en"))
+        assertEquals("Time's up!", AppStrings.translate("¡Tiempo!", "en"))
+        assertEquals("Go", AppStrings.translate("Ir", "en"))
+        assertEquals("Close Pomodoro", AppStrings.translate("Cerrar Pomodoro", "en"))
         assertEquals("Privacy policy", AppStrings.translateDynamic("Política de privacidad", "en"))
         assertEquals("Page 4", AppStrings.translateDynamic("Página 4", "en"))
         assertEquals("Page 2 of 9", AppStrings.translateDynamic("Página 2 de 9", "en"))
@@ -455,5 +460,27 @@ class MissionCoreTest {
         val strings = SharedBridge.stringsJson("en")
         assertTrue(strings.contains("\"onboarding.start\""), strings)
         assertTrue(SharedBridge.pageAccessibilitySummary("no-json", "es").isEmpty())
+    }
+
+    @Test
+    fun pomodoroCustomTimeAndClock() {
+        assertEquals(25, Pomodoro.DEFAULT_MINUTES)
+        assertEquals(5, Pomodoro.MIN_MINUTES)
+        assertEquals(180, Pomodoro.MAX_MINUTES)
+        assertEquals(5, Pomodoro.clampMinutes(1))
+        assertEquals(180, Pomodoro.clampMinutes(999))
+        assertEquals(35, Pomodoro.clampMinutes(35))
+        assertEquals(20, Pomodoro.step(25, -5))
+        assertEquals(5, Pomodoro.step(5, -5))
+        assertEquals(180, Pomodoro.step(180, 5))
+        assertEquals("00:00", Pomodoro.formatClock(0))
+        assertEquals("00:00", Pomodoro.formatClock(-4))
+        assertEquals("00:05", Pomodoro.formatClock(5))
+        assertEquals("24:59", Pomodoro.formatClock(1499))
+        assertEquals("100:00", Pomodoro.formatClock(6000))
+        assertEquals(0.5f, Pomodoro.remainingFraction(750, 25))
+        assertEquals(0f, Pomodoro.remainingFraction(-10, 25))
+        assertEquals(1f, Pomodoro.remainingFraction(99999, 25))
+        assertTrue(Pomodoro.presets.contains(25))
     }
 }

@@ -1,6 +1,7 @@
 package app.bestnotes.android.ui
 
 import android.Manifest
+import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -44,9 +45,11 @@ import androidx.compose.material.icons.rounded.FlashOn
 import androidx.compose.material.icons.rounded.Gesture
 import androidx.compose.material.icons.rounded.Highlight
 import androidx.compose.material.icons.rounded.Image
+import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.PlayCircle
 import androidx.compose.material.icons.rounded.Redo
 import androidx.compose.material.icons.rounded.RotateRight
 import androidx.compose.material.icons.rounded.Search
@@ -90,6 +93,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.isCtrlPressed
@@ -101,6 +105,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -118,6 +123,7 @@ import app.bestnotes.shared.a11y.pageAccessibilitySummary
 import app.bestnotes.shared.data.LibraryRepository
 import app.bestnotes.shared.data.TaskRepository
 import app.bestnotes.shared.i18n.AppStrings
+import app.bestnotes.shared.study.Pomodoro
 import app.bestnotes.shared.ink.RulerGuide
 import app.bestnotes.shared.ink.clampRuler
 import app.bestnotes.shared.ink.QUARTER_TURN
@@ -204,6 +210,13 @@ fun NotebookScreen(
     var recElapsed by remember { mutableIntStateOf(0) }
     var playingId by remember { mutableStateOf<String?>(null) }
     var floating by remember { mutableStateOf<FloatingTarget?>(null) }
+    val haptics = LocalHapticFeedback.current
+    val pomodoroPrefs = remember { context.getSharedPreferences("bestnotes.pomodoro", Context.MODE_PRIVATE) }
+    var pomodoroMinutes by remember { mutableIntStateOf(Pomodoro.clampMinutes(pomodoroPrefs.getInt("minutes", Pomodoro.DEFAULT_MINUTES))) }
+    var pomodoroLeft by remember { mutableIntStateOf(pomodoroMinutes * 60) }
+    var pomodoroRunning by remember { mutableStateOf(false) }
+    var pomodoroDeadline by remember { mutableStateOf(0L) }
+    var pomodoroVisible by remember { mutableStateOf(false) }
     var toolbarExpanded by remember { mutableStateOf(true) }
     var toolbarBottom by remember { mutableStateOf(false) }
     var infinite by remember(notebookId) { mutableStateOf(repository.library.notebooks[notebookId]?.infiniteCanvas == true) }
@@ -247,8 +260,49 @@ fun NotebookScreen(
             AudioPlayer.stop()
         }
     }
+    LaunchedEffect(pomodoroRunning) {
+        while (pomodoroRunning) {
+            val remaining = ((pomodoroDeadline - System.currentTimeMillis() + 999L) / 1000L).toInt().coerceAtLeast(0)
+            pomodoroLeft = remaining
+            if (remaining <= 0) {
+                pomodoroRunning = false
+                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                break
+            }
+            delay(200)
+        }
+    }
 
     val nb = notebook ?: return
+
+    fun setPomodoroMinutes(minutes: Int) {
+        val next = Pomodoro.clampMinutes(minutes)
+        pomodoroMinutes = next
+        pomodoroPrefs.edit().putInt("minutes", next).apply()
+        if (!pomodoroRunning) pomodoroLeft = next * 60
+    }
+
+    fun togglePomodoro() {
+        if (pomodoroRunning) {
+            pomodoroRunning = false
+        } else {
+            val base = if (pomodoroLeft <= 0) pomodoroMinutes * 60 else pomodoroLeft
+            pomodoroLeft = base
+            pomodoroDeadline = System.currentTimeMillis() + base * 1000L
+            pomodoroRunning = true
+            pomodoroVisible = true
+        }
+    }
+
+    fun resetPomodoro() {
+        pomodoroRunning = false
+        pomodoroLeft = pomodoroMinutes * 60
+    }
+
+    fun closePomodoroFloating() {
+        if (pomodoroRunning) pomodoroRunning = false
+        pomodoroVisible = false
+    }
 
     fun savePage(updated: Page) {
         pages = pages.toMutableList().also { if (pageIndex in it.indices) it[pageIndex] = updated }
@@ -551,6 +605,8 @@ fun NotebookScreen(
                 }
                 ToolButton(Icons.Rounded.AutoAwesome, "Asistente IA", false) { showAi = true }
                 ToolButton(Icons.Rounded.Timer, "Herramientas de estudio", false) { showStudy = true }
+                ToolButton(Icons.Rounded.Language, "Navegador", false) { floating = FloatingTarget("https://www.google.com", "Navegador") }
+                ToolButton(Icons.Rounded.PlayCircle, "YouTube", false) { floating = FloatingTarget("https://www.youtube.com", "YouTube") }
                 ToolButton(Icons.Rounded.Tune, "Ajustes del bolígrafo", false) { showPenDialog = true }
             }
         }
@@ -836,6 +892,16 @@ fun NotebookScreen(
         floating?.let { target ->
             FloatingWebWindow(target = target, onClose = { floating = null })
         }
+        if (pomodoroVisible) {
+            FloatingPomodoro(
+                secondsLeft = pomodoroLeft,
+                totalMinutes = pomodoroMinutes,
+                running = pomodoroRunning,
+                onToggle = { togglePomodoro() },
+                onReset = { resetPomodoro() },
+                onClose = { closePomodoroFloating() },
+            )
+        }
     }
 
     if (showPenDialog) {
@@ -920,6 +986,16 @@ fun NotebookScreen(
                 showStudy = false
                 floating = FloatingTarget(url, title)
             },
+            pomodoroMinutes = pomodoroMinutes,
+            pomodoroLeft = pomodoroLeft,
+            pomodoroRunning = pomodoroRunning,
+            onPomodoroMinutes = { setPomodoroMinutes(it) },
+            onPomodoroToggle = {
+                val starting = !pomodoroRunning
+                togglePomodoro()
+                if (starting) showStudy = false
+            },
+            onPomodoroReset = { resetPomodoro() },
             onDismiss = { showStudy = false },
         )
     }

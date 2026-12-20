@@ -22,10 +22,10 @@ La página pública se genera desde `docs/` con el workflow `.github/workflows/p
 
 ## Versión de tienda
 
-- Versión: **2.2.5**, número de build **225** en Android e iOS.
+- Versión: **2.2.6**, número de build **226** en Android e iOS.
 - Android: `app.bestnotes`, Android 10 o superior (minSdk 29), target 36.
 - iOS: `app.bestnotes.ios`, iPadOS 16.0 o superior, iPhone y iPad (familia 1,2).
-- Build de tienda: release **v2.2.5** en GitHub Releases con:
+- Build de tienda: release **v2.2.6** en GitHub Releases con:
   - `BestNotes-android.aab`: **firmado con la clave de subida**, listo para Google Play Console.
   - `BestNotes-android.apk`: firmado, para instalar directamente.
   - `BestNotes-unsigned.ipa`: compilado sin firmar (para firmar con Apple ID o con la cuenta de desarrollador).
@@ -67,7 +67,7 @@ La página pública se genera desde `docs/` con el workflow `.github/workflows/p
 
 - `native/iosApp/BestNotes/PrivacyInfo.xcprivacy`: manifiesto de privacidad de Apple (sin seguimiento, sin datos recogidos; motivos de API aceptados para `UserDefaults` y marcas de tiempo de archivos).
 - `ITSAppUsesNonExemptEncryption = false` en `project.yml` (la app solo usa HTTPS estándar).
-- Versión 2.2.5 (225), icono 1024×1024 en `Assets.xcassets/AppIcon.appiconset`, idiomas español e inglés declarados (`CFBundleLocalizations`).
+- Versión 2.2.6 (226), icono 1024×1024 en `Assets.xcassets/AppIcon.appiconset`, idiomas español e inglés declarados (`CFBundleLocalizations`).
 - El workflow `Release` (etiqueta `v*`) compila la IPA sin firmar y comprueba que `PrivacyInfo.xcprivacy` está dentro de la app.
 
 ### Firma y subida (requiere cuenta de Apple Developer)
@@ -101,7 +101,7 @@ No se puede firmar una IPA de App Store sin un certificado de distribución de u
 ## Comprobaciones antes de enviar a revisión
 
 - [ ] URL de privacidad abre en un navegador sin sesión (`https://elioxy.github.io/BestNotes/privacy.html`).
-- [ ] El AAB `BestNotes-android.aab` del release v2.2.5 se sube sin errores a Play Console.
+- [ ] El AAB `BestNotes-android.aab` del release v2.2.6 se sube sin errores a Play Console.
 - [ ] Datos de seguridad de Play y privacidad de App Store marcados como «no se recopilan datos».
 - [ ] Capturas de pantalla de Android (teléfono y tablet) y de iOS (iPhone e iPad) subidas.
 - [ ] Prueba de 10 minutos con dedo y Apple Pencil/S Pen en dispositivos reales.

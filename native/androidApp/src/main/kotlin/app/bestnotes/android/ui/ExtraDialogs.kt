@@ -64,6 +64,7 @@ import app.bestnotes.shared.model.PaperColor
 import app.bestnotes.shared.model.PaperStyle
 import app.bestnotes.shared.model.Page
 import app.bestnotes.shared.model.Settings
+import app.bestnotes.shared.study.Pomodoro
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -504,23 +505,18 @@ fun StudyToolsDialog(
     onOpenSplit: (String) -> Unit = {},
     onCreateAndSplit: () -> Unit = {},
     onOpenUrl: (String, String) -> Unit = { _, _ -> },
+    pomodoroMinutes: Int = Pomodoro.DEFAULT_MINUTES,
+    pomodoroLeft: Int = Pomodoro.DEFAULT_MINUTES * 60,
+    pomodoroRunning: Boolean = false,
+    onPomodoroMinutes: (Int) -> Unit = {},
+    onPomodoroToggle: () -> Unit = {},
+    onPomodoroReset: () -> Unit = {},
     onDismiss: () -> Unit,
 ) {
     var tasks by remember { mutableStateOf(taskRepository.tasks) }
     var newTask by remember { mutableStateOf("") }
-    var secondsLeft by remember { mutableIntStateOf(25 * 60) }
-    var running by remember { mutableStateOf(false) }
-    var focusMinutes by remember { mutableIntStateOf(25) }
     var urlDraft by remember { mutableStateOf("") }
     var note by remember { mutableStateOf<String?>(null) }
-
-    LaunchedEffect(running) {
-        while (running && secondsLeft > 0) {
-            delay(1000)
-            secondsLeft--
-        }
-        if (secondsLeft <= 0) running = false
-    }
 
     fun openWeb() {
         val raw = urlDraft.trim()
@@ -579,21 +575,50 @@ fun StudyToolsDialog(
                     Text("POMODORO", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp, bottom = 4.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
-                            "%02d:%02d".format(secondsLeft / 60, secondsLeft % 60),
+                            Pomodoro.formatClock(pomodoroLeft),
                             modifier = Modifier.weight(1f),
                             fontSize = 34.sp,
                             fontWeight = FontWeight.Bold,
                         )
-                        SmallChip("25 min", focusMinutes == 25) { focusMinutes = 25; secondsLeft = 25 * 60; running = false }
-                        Spacer(Modifier.width(6.dp))
-                        SmallChip("5 min", focusMinutes == 5) { focusMinutes = 5; secondsLeft = 5 * 60; running = false }
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 6.dp)) {
-                        Button(onClick = { running = !running; if (secondsLeft <= 0) secondsLeft = focusMinutes * 60 }) {
-                            Text(if (running) "Pausar" else "Iniciar")
+                        if (pomodoroLeft <= 0 && !pomodoroRunning) {
+                            Text("¡Tiempo!", color = Color(0xFFD92D20), fontWeight = FontWeight.Bold, fontSize = 13.sp)
                         }
-                        TextButton(onClick = { running = false; secondsLeft = focusMinutes * 60 }) { Text("Reiniciar") }
                     }
+                    Row(
+                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Pomodoro.presets.forEach { minutes ->
+                            SmallChip("$minutes min", pomodoroMinutes == minutes) { onPomodoroMinutes(minutes) }
+                        }
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text("Personalizar tiempo", modifier = Modifier.weight(1f), fontSize = 13.sp)
+                        TextButton(
+                            onClick = { onPomodoroMinutes(Pomodoro.step(pomodoroMinutes, -Pomodoro.STEP_MINUTES)) },
+                            enabled = pomodoroMinutes > Pomodoro.MIN_MINUTES,
+                        ) { Text("−") }
+                        Text("$pomodoroMinutes min", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                        TextButton(
+                            onClick = { onPomodoroMinutes(Pomodoro.step(pomodoroMinutes, Pomodoro.STEP_MINUTES)) },
+                            enabled = pomodoroMinutes < Pomodoro.MAX_MINUTES,
+                        ) { Text("+") }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 2.dp)) {
+                        Button(onClick = onPomodoroToggle) {
+                            Text(if (pomodoroRunning) "Pausar" else "Iniciar")
+                        }
+                        TextButton(onClick = onPomodoroReset) { Text("Reiniciar") }
+                    }
+                    Text(
+                        "El temporizador sigue en una ventana flotante mientras escribes.",
+                        fontSize = 11.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 4.dp),
+                    )
 
                     Text("TAREAS", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 16.dp, bottom = 4.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {

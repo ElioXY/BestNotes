@@ -65,7 +65,7 @@ Texto para la ficha: «Requiere iPadOS 16 o posterior» / «Requiere Android 10 
 - [x] Documentos legales y ficha preparados en `docs/`.
 - [x] Titular y correo de contacto en la documentación (ElioXY · elioxiang21@gmail.com).
 - [x] Página pública de privacidad en GitHub Pages: https://elioxy.github.io/BestNotes/privacy.html.
-- [x] AAB de Android firmado con la clave de subida en el release v2.2.5.
+- [x] AAB de Android firmado con la clave de subida en el release v2.2.6.
 - [x] Enlaces visibles a la política de privacidad y al soporte dentro de la app: Ajustes → Privacidad y soporte (Android e iOS).
 - [x] IPA de iOS compilada sin firmar y manifiesto de privacidad incluido; workflow de firma iOS preparado (`ios-appstore.yml`).
 - [ ] Subir el AAB a Google Play Console y el build firmado a TestFlight / App Store Connect (requiere cuenta de desarrollador; ver [PUBLISH.md](PUBLISH.md)).

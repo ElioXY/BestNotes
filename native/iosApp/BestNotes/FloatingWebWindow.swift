@@ -8,14 +8,24 @@ struct FloatingTarget: Identifiable {
 }
 
 /// Native draggable, resizable floating panel that hosts WKWebView for web pages and YouTube embeds.
+/// Its address bar accepts any web address or YouTube link while the student writes.
 struct FloatingWebWindow: View {
     let target: FloatingTarget
     let onClose: () -> Void
 
     @State private var offset: CGSize = .zero
     @State private var dragStart: CGSize? = nil
-    @State private var panelSize: CGSize = CGSize(width: 340, height: 380)
+    @State private var panelSize: CGSize = CGSize(width: 340, height: 400)
     @State private var resizeStart: CGSize? = nil
+    @State private var address: String
+    @State private var loadedURL: URL
+
+    init(target: FloatingTarget, onClose: @escaping () -> Void) {
+        self.target = target
+        self.onClose = onClose
+        _address = State(initialValue: target.url.absoluteString)
+        _loadedURL = State(initialValue: target.url)
+    }
 
     var body: some View {
         GeometryReader { geo in
@@ -60,8 +70,29 @@ struct FloatingWebWindow: View {
                         .onEnded { _ in dragStart = nil }
                 )
 
+                HStack(spacing: 6) {
+                    TextField(L("Dirección web o enlace de YouTube"), text: $address)
+                        .font(.system(size: 12))
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .keyboardType(.URL)
+                        .submitLabel(.go)
+                        .onSubmit { go() }
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 6)
+                        .background(Color(hex: "#F1E9DA"))
+                        .clipShape(RoundedRectangle(cornerRadius: 8))
+                    Button(L("Ir")) { go() }
+                        .font(.system(size: 12, weight: .semibold))
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.small)
+                }
+                .padding(.horizontal, 8)
+                .padding(.vertical, 5)
+                .background(Color(hex: "#FFFDF9"))
+
                 ZStack(alignment: .bottomTrailing) {
-                    WebPanelView(url: target.url)
+                    WebPanelView(url: loadedURL)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                     Image(systemName: "arrow.down.right")
                         .font(.system(size: 10, weight: .bold))
@@ -95,6 +126,30 @@ struct FloatingWebWindow: View {
         }
         .ignoresSafeArea(.keyboard)
     }
+
+    private func go() {
+        guard let url = Self.normalizedURL(from: address) else { return }
+        loadedURL = url
+        address = url.absoluteString
+    }
+
+    /// YouTube links become inline embeds, domains get https and anything else becomes a search.
+    static func normalizedURL(from input: String) -> URL? {
+        let raw = input.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !raw.isEmpty else { return nil }
+        if let regex = try? NSRegularExpression(pattern: "(?:youtu\\.be/|v=|/embed/|/shorts/|/live/)([A-Za-z0-9_-]{11})"),
+           let match = regex.firstMatch(in: raw, range: NSRange(raw.startIndex..<raw.endIndex, in: raw)),
+           match.numberOfRanges > 1, let range = Range(match.range(at: 1), in: raw) {
+            let id = String(raw[range])
+            return URL(string: "https://www.youtube.com/embed/\(id)?playsinline=1&rel=0")
+        }
+        let hasScheme = raw.lowercased().hasPrefix("http://") || raw.lowercased().hasPrefix("https://")
+        if hasScheme { return URL(string: raw) }
+        let looksLikeDomain = raw.range(of: "^[\\w-]+(\\.[\\w-]+)+(:\\d+)?([/?#].*)?$", options: .regularExpression) != nil
+        if looksLikeDomain { return URL(string: "https://\(raw)") }
+        let encoded = raw.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? raw
+        return URL(string: "https://www.google.com/search?q=\(encoded)")
+    }
 }
 
 private struct WebPanelView: UIViewRepresentable {
@@ -112,12 +167,13 @@ private struct WebPanelView: UIViewRepresentable {
         webView.backgroundColor = .white
         webView.scrollView.backgroundColor = .white
         webView.navigationDelegate = context.coordinator
+        context.coordinator.lastLoaded = url
         webView.load(URLRequest(url: url))
         return webView
     }
 
     func updateUIView(_ webView: WKWebView, context: Context) {
-        if webView.url != url, context.coordinator.lastLoaded != url {
+        if context.coordinator.lastLoaded != url {
             context.coordinator.lastLoaded = url
             webView.load(URLRequest(url: url))
         }

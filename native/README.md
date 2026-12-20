@@ -51,8 +51,8 @@ Apps nativas reales para Android e iOS. La interfaz usa Jetpack Compose y SwiftU
 - Sincronización automática configurable y copias de seguridad `.bestnotes`.
 
 ### Navegador, YouTube y estudio
-- **Ventana flotante nativa:** navegador web y vídeos de YouTube se abren dentro de BestNotes en un panel que se puede arrastrar y redimensionar, con botón de cerrar. En Android usa WebView; en iOS usa WKWebView. El contenido web se muestra con WebKit/WebView; el contenedor y el resto de la app son nativos.
-- Pomodoro 25/5 min y tareas guardadas en el dispositivo.
+- **Ventana flotante nativa:** navegador web y vídeos de YouTube se abren dentro de BestNotes en un panel que se puede arrastrar y redimensionar, con barra de direcciones, botón Ir y botón de cerrar. Acepta direcciones web, búsquedas y enlaces de YouTube (que se convierten en vídeo incrustado). Se abre desde el menú «Más» de iOS (botones Navegador y YouTube), desde la barra de herramientas de Android (Navegador y YouTube) o desde Herramientas de estudio → «Navegador y YouTube». En Android usa WebView; en iOS usa WKWebView. El contenido web se muestra con WebKit/WebView; el contenedor y el resto de la app son nativos.
+- **Pomodoro personalizable y flotante:** tiempo de 5 a 180 minutos (presets de 5, 15, 25, 45 y 60 min y pasos de 5 con − / +), guardado en el dispositivo. Al iniciar se muestra una ventanita flotante arrastrable sobre la página con reloj, pausa, reinicio, barra de progreso y aviso «¡Tiempo!»; sigue corriendo mientras escribes. Tareas guardadas en el dispositivo.
 
 ### Lienzo infinito, rendimiento y persistencia
 - **Lienzo infinito** por cuaderno (Ajustes del cuaderno o botón en la barra) en Android e iOS, con la misma matemática compartida (`shared/canvas`): papel infinito, PDF anclado al origen, paneo y zoom con dos dedos, zoom con pinza, y solo se dibujan los trazos visibles.
@@ -70,7 +70,7 @@ Apps nativas reales para Android e iOS. La interfaz usa Jetpack Compose y SwiftU
 - Política de privacidad pública: https://elioxy.github.io/BestNotes/privacy.html
 - En la app: **Ajustes → Privacidad y soporte** abre la política de privacidad y el soporte en Android e iOS.
 - Guía de publicación, firma y secretos: `docs/PUBLISH.md`; ficha de tienda: `docs/STORE.md`.
-- El release `v2.2.5` incluye `BestNotes-android.apk`, `BestNotes-android.aab` (firmado para Google Play) y `BestNotes-unsigned.ipa` (con `PrivacyInfo.xcprivacy`).
+- El release `v2.2.6` incluye `BestNotes-android.apk`, `BestNotes-android.aab` (firmado para Google Play) y `BestNotes-unsigned.ipa` (con `PrivacyInfo.xcprivacy`).
 
 ## Compilar
 
@@ -101,5 +101,5 @@ CI en GitHub Actions:
 ## Limitaciones conocidas
 
 - **Edición de tinta entre plataformas:** la tinta de PencilKit se comparte como vectores y se ve y exporta en Android; los trazos de Android se ven en iOS. Los trazos creados en Android se dibujan como capa de papel en iOS, así que las herramientas de PencilKit (goma o lazo) no los editan. Si Android borra un trazo nacido en PencilKit, PencilKit puede volver a incluirlo en el siguiente cambio de dibujo en iOS.
-- **Navegador flotante:** la ventana no tiene barra de direcciones ni botones de historial; se abre con la dirección o el vídeo introducido en Herramientas de estudio y los enlaces internos navegan dentro de la ventana.
+- **Navegador flotante:** la ventana tiene barra de direcciones y se abre desde el menú «Más» (iOS), la barra de herramientas (Android) o Herramientas de estudio; no tiene botones de historial ni pestañas, y los enlaces internos navegan dentro de la ventana.
 - **Dispositivos reales:** la compilación Android e iOS está verificada en CI y los tests unitarios compartidos en local; falta probar en dispositivos con Apple Pencil y lápiz Android (gestos de dos dedos, fluidez de teselas, exportación PNG real y lectores de pantalla).
