@@ -16,8 +16,8 @@ android {
         applicationId = "app.bestnotes"
         minSdk = 29
         targetSdk = 36
-        versionCode = 223
-        versionName = "2.2.3"
+        versionCode = 224
+        versionName = "2.2.4"
     }
 
     val keystorePropertiesFile = rootProject.file("../android/keystore.properties")

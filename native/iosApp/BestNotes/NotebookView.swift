@@ -31,6 +31,14 @@ struct NotebookView: View {
     @State private var photoItem: PhotosPickerItem? = nil
     @State private var pdfCache: [String: UIImage] = [:]
     @State private var notice: String? = nil
+    // Fixed writing toolbar state for the paged canvas.
+    @State private var pencilTool: PencilToolKind = .pen
+    @State private var penColorHex = "#241C14"
+    @State private var highlighterColorHex = "#FFE45C"
+    @State private var rulerActive = false
+
+    private let penPalette = ["#241C14", "#007AFF", "#34C759", "#FF3B30", "#FF9500", "#FFCC00", "#AF52DE", "#8E8E93"]
+    private let highlighterPalette = ["#FFE45C", "#A8F0A0", "#9EE6FF", "#FFB3D1", "#FFC58A", "#D3B8FF"]
 
     private var notebook: NotebookData? { store.library.notebooks[notebookId] }
     /// Free infinite canvas mode for this notebook (shared flag with Android).
@@ -53,6 +61,7 @@ struct NotebookView: View {
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
                     } else {
                         pageNavBar(page)
+                        pencilToolbar()
                         pageCanvas(page)
                     }
                     recordingsBar(page)
@@ -310,6 +319,10 @@ struct NotebookView: View {
                         pageId: page.id,
                         pencilData: page.pencilData,
                         shapeRecognition: appSettings.settings.shapeRecognition,
+                        tool: pencilTool,
+                        colorHex: pencilTool == .highlighter ? highlighterColorHex : penColorHex,
+                        width: pencilTool == .highlighter ? 18.0 : 3.0,
+                        rulerActive: rulerActive,
                         onChange: { encoded, size in
                             updatePage(page.id) { current in
                                 current.pencilData = encoded
@@ -386,35 +399,109 @@ struct NotebookView: View {
         }
     }
 
-    private func dock(_ page: PageData) -> some View {
+    /// Fixed toolbar above the page: writing tools, ruler and colours. It is part of the
+    /// layout (never floating), so the header and the page are always visible.
+    private func pencilToolbar() -> some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 6) {
-                DockButton(icon: "sparkles", label: "IA", active: false) { showAi = true }
-                DockButton(icon: "timer", label: "Estudio", active: false) { showStudy = true }
-                DockButton(icon: "magnifyingglass", label: "Buscar", active: false) { showSearch = true }
-                DockButton(icon: "doc.on.doc", label: "Páginas", active: false) { showPages = true }
-                DockButton(icon: "square.and.arrow.up", label: "Compartir", active: false) { showShare = true }
-                DockButton(icon: "photo", label: "Imagen", active: false) { showPhotoPicker = true }
-                DockButton(icon: "camera", label: "Cámara", active: false) { showCamera = true }
-                DockButton(icon: "face.smiling", label: "Sticker", active: false) { showSticker = true }
-                DockButton(
-                    icon: audio.isRecording ? "stop.circle.fill" : "mic.circle",
-                    label: audio.isRecording ? "Detener" : "Grabar",
-                    active: audio.isRecording
-                ) {
-                    let number = (page.recordings?.count ?? 0) + 1
-                    audio.toggleRecording(title: Lf("Grabación %lld", number)) { rec in
-                        updatePage(page.id) { current in
-                            current.recordings = (current.recordings ?? []) + [rec]
+                PencilToolChip(icon: "pencil.tip", label: L("Bolígrafo"), selected: pencilTool == .pen) {
+                    pencilTool = .pen
+                }
+                PencilToolChip(icon: "highlighter", label: L("Marcador"), selected: pencilTool == .highlighter) {
+                    pencilTool = .highlighter
+                }
+                PencilToolChip(icon: "eraser", label: L("Borrador"), selected: pencilTool == .eraser) {
+                    pencilTool = .eraser
+                }
+                PencilToolChip(icon: "lasso", label: L("Lazo"), selected: pencilTool == .lasso) {
+                    pencilTool = .lasso
+                }
+                PencilToolChip(icon: "ruler", label: L("Regla"), selected: rulerActive) {
+                    rulerActive.toggle()
+                }
+                if pencilTool == .pen || pencilTool == .highlighter {
+                    Divider()
+                        .frame(height: 24)
+                        .padding(.horizontal, 2)
+                    ForEach(pencilTool == .highlighter ? highlighterPalette : penPalette, id: \.self) { hex in
+                        let active = hex == (pencilTool == .highlighter ? highlighterColorHex : penColorHex)
+                        Button {
+                            if pencilTool == .highlighter {
+                                highlighterColorHex = hex
+                            } else {
+                                penColorHex = hex
+                            }
+                        } label: {
+                            Circle()
+                                .fill(Color(hex: hex))
+                                .frame(width: 24, height: 24)
+                                .overlay(
+                                    Circle().stroke(
+                                        active ? Color(hex: "#2F6FED") : Color(hex: "#241C14").opacity(0.25),
+                                        lineWidth: active ? 3 : 1
+                                    )
+                                )
                         }
+                        .buttonStyle(.plain)
+                        .padding(2)
+                        .accessibilityLabel(Text("Color " + hex))
+                        .accessibilityAddTraits(active ? .isSelected : [])
                     }
                 }
             }
-            .padding(.horizontal, 8)
+            .padding(.horizontal, 10)
             .padding(.vertical, 6)
         }
         .background(Color(hex: "#FFFDF9"))
+        .overlay(Divider(), alignment: .bottom)
+    }
+
+    /// Compact bottom bar: all page actions live in one "More" menu.
+    private func dock(_ page: PageData) -> some View {
+        HStack {
+            Spacer()
+            Menu {
+                Button { showAi = true } label: { Label(L("IA"), systemImage: "sparkles") }
+                Button { showStudy = true } label: { Label(L("Estudio"), systemImage: "timer") }
+                Button { showSearch = true } label: { Label(L("Buscar"), systemImage: "magnifyingglass") }
+                Button { showPages = true } label: { Label(L("Páginas"), systemImage: "doc.on.doc") }
+                Divider()
+                Button { showShare = true } label: { Label(L("Compartir"), systemImage: "square.and.arrow.up") }
+                Button { showPhotoPicker = true } label: { Label(L("Imagen"), systemImage: "photo") }
+                Button { showCamera = true } label: { Label(L("Cámara"), systemImage: "camera") }
+                Button { showSticker = true } label: { Label(L("Sticker"), systemImage: "face.smiling") }
+                Divider()
+                Button { toggleRecording(page) } label: {
+                    Label(audio.isRecording ? L("Detener") : L("Grabar"), systemImage: audio.isRecording ? "stop.circle.fill" : "mic.circle")
+                }
+            } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: "ellipsis.circle")
+                        .font(.system(size: 17, weight: .semibold))
+                    Text(L("Más"))
+                        .font(.system(size: 13, weight: .semibold))
+                }
+                .foregroundColor(audio.isRecording ? .white : Color(hex: "#274F91"))
+                .padding(.horizontal, 14)
+                .padding(.vertical, 7)
+                .background(audio.isRecording ? Color(hex: "#D92D20") : Color(hex: "#F1E9DA"))
+                .clipShape(RoundedRectangle(cornerRadius: 12))
+            }
+            .accessibilityLabel(Text(L("Más herramientas")))
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 5)
+        .background(Color(hex: "#FFFDF9"))
         .overlay(Divider(), alignment: .top)
+    }
+
+    private func toggleRecording(_ page: PageData) {
+        let number = (page.recordings?.count ?? 0) + 1
+        audio.toggleRecording(title: Lf("Grabación %lld", number)) { rec in
+            updatePage(page.id) { current in
+                current.recordings = (current.recordings ?? []) + [rec]
+            }
+        }
     }
 
     // MARK: - Page helpers
@@ -540,28 +627,29 @@ struct SplitNotebookScreen: View {
     }
 }
 
-private struct DockButton: View {
+private struct PencilToolChip: View {
     let icon: String
     let label: String
-    let active: Bool
+    let selected: Bool
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
-            VStack(spacing: 3) {
+            HStack(spacing: 5) {
                 Image(systemName: icon)
-                    .font(.system(size: 18, weight: .semibold))
-                    .frame(height: 22)
+                    .font(.system(size: 15, weight: .semibold))
                 Text(label)
-                    .font(.system(size: 10, weight: .semibold))
+                    .font(.system(size: 12, weight: .semibold))
                     .lineLimit(1)
             }
-            .foregroundColor(active ? .white : Color(hex: "#274F91"))
-            .frame(width: 62, height: 48)
-            .background(active ? Color(hex: "#2F6FED") : Color(hex: "#F1E9DA"))
-            .clipShape(RoundedRectangle(cornerRadius: 12))
+            .foregroundColor(selected ? .white : Color(hex: "#274F91"))
+            .padding(.horizontal, 11)
+            .padding(.vertical, 7)
+            .background(selected ? Color(hex: "#2F6FED") : Color(hex: "#F1E9DA"))
+            .clipShape(RoundedRectangle(cornerRadius: 11))
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(label)
+        .accessibilityLabel(Text(label))
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }
