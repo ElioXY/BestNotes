@@ -176,6 +176,7 @@ jobs:
 
             ### Novedades 2.2.3
             - **Zoom con los dedos arreglado en Android:** el lienzo por páginas ahora amplía y reduce con pinza de dos dedos (75 %–300 %, anclado a los dedos) y se mueve con dos dedos. Al apoyar un segundo dedo se cancela el trazo en curso.
+            - **Pinza fiable con cualquier herramienta y con lápiz:** en el lienzo infinito de Android la pinza funciona también con lazo, texto, cinta o láser seleccionados; el apoyo de la palma mientras se escribe con el lápiz ya no corta el trazo ni inicia el modo de paneo en ninguno de los dos lienzos.
             - **Zoom con los dedos arreglado en iOS:** en el lienzo infinito, la pinza ya no pierde contra el gesto de dibujo; al apoyar un segundo dedo se cancela el trazo y, tras la pinza, el dedo que queda no dibuja hasta levantarse.
             - Ajuste menor en el lienzo infinito de Android: los borrados ya aplicados se guardan al empezar una pinza.
 

@@ -321,20 +321,27 @@ fun InfiniteInkCanvas(
                                 drag.prev = Point(wx, wy)
                                 eraseAt(Point(wx, wy))
                             }
-                            else -> return@pointerInteropFilter false
+                            else -> Unit
                         }
+                        // Consume the down event for every tool: otherwise Android stops
+                        // delivering the gesture and two-finger pinch would be lost.
                         true
                     }
                     MotionEvent.ACTION_POINTER_DOWN -> {
-                        // Second finger: discard the stroke in progress and switch to pan/zoom.
-                        // Erase edits already applied stay committed.
-                        if (drag.mode == MODE_ERASE && drag.changed) onStrokesCommit(draftStrokes)
-                        drag.builder = null
-                        drag.active = null
-                        activeStroke = null
-                        drag.mode = MODE_NAV
-                        drag.navStart = cur
-                        if (event.pointerCount >= 2) {
+                        // Only two fingers start pan/zoom. A palm or finger landing while the
+                        // stylus draws is ignored, so the stroke in progress keeps going.
+                        val newType = event.getToolType(event.actionIndex)
+                        val bothFingers = event.getToolType(0) == MotionEvent.TOOL_TYPE_FINGER &&
+                            newType == MotionEvent.TOOL_TYPE_FINGER
+                        if (bothFingers && event.pointerCount >= 2 && drag.mode != MODE_NAV) {
+                            // Second finger: discard the stroke in progress and switch to pan/zoom.
+                            // Erase edits already applied stay committed.
+                            if (drag.mode == MODE_ERASE && drag.changed) onStrokesCommit(draftStrokes)
+                            drag.builder = null
+                            drag.active = null
+                            activeStroke = null
+                            drag.mode = MODE_NAV
+                            drag.navStart = cur
                             drag.startMidX = (event.getX(0) + event.getX(1)) / 2.0
                             drag.startMidY = (event.getY(0) + event.getY(1)) / 2.0
                             drag.startDist = hypot(

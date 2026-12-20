@@ -579,16 +579,22 @@ fun InkCanvas(
                 }
                 when (event.actionMasked) {
                     MotionEvent.ACTION_DOWN -> {
-                        val handled = handleDown(event)
-                        if (handled) true else false
+                        // Always consume the down event: if it is not consumed, Android
+                        // stops delivering the rest of the gesture and two-finger pinch
+                        // (or a stylus landing after a rejected palm) would be lost.
+                        handleDown(event)
+                        true
                     }
                     MotionEvent.ACTION_POINTER_DOWN -> {
-                        if (event.pointerCount >= 2 && !drag.navActive) {
+                        // Two fingers start pan/zoom. A palm or finger landing while the
+                        // stylus draws is ignored, so the stroke keeps going.
+                        val newType = event.getToolType(event.actionIndex)
+                        val bothFingers = event.getToolType(0) == MotionEvent.TOOL_TYPE_FINGER &&
+                            newType == MotionEvent.TOOL_TYPE_FINGER
+                        if (event.pointerCount >= 2 && !drag.navActive && bothFingers) {
                             beginNav(event)
-                            true
-                        } else {
-                            drag.navActive
                         }
+                        true
                     }
                     MotionEvent.ACTION_MOVE -> {
                         if (drag.navActive) {
