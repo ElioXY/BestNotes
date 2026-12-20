@@ -59,6 +59,7 @@ class LibraryRepository(
             updatedAt = now,
             lastOpenedAt = now,
             pageIds = listOf(page.id),
+            infiniteCanvas = template.infinite,
         )
         persist(
             library.copy(

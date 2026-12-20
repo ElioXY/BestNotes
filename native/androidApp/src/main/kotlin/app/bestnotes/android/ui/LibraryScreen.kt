@@ -7,6 +7,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -107,7 +108,9 @@ fun LibraryScreen(
         if (uri != null) onImportPdf(uri)
     }
 
-    Box(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+    BoxWithConstraints(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+        // Small adaptive cards: 3 columns on a phone, more on tablets or the wide sidebar.
+        val columns = (maxWidth / 118.dp).toInt().coerceIn(2, 8)
         Column(modifier = Modifier.fillMaxSize()) {
             Surface(color = GnBlueDeep, contentColor = Color.White) {
                 Row(
@@ -167,7 +170,8 @@ fun LibraryScreen(
                         item {
                             Surface(
                                 shape = RoundedCornerShape(12.dp),
-                                color = MaterialTheme.colorScheme.surfaceVariant,
+                                color = GnBlue.copy(alpha = 0.14f),
+                                contentColor = GnBlue,
                                 modifier = Modifier.clickable {
                                     folderDraft = ""
                                     showNewFolder = true
@@ -179,7 +183,7 @@ fun LibraryScreen(
                                 ) {
                                     Icon(Icons.Rounded.CreateNewFolder, contentDescription = null, modifier = Modifier.size(16.dp))
                                     Spacer(Modifier.width(4.dp))
-                                    Text("Carpeta", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                    Text("Nueva carpeta", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                                 }
                             }
                         }
@@ -274,9 +278,9 @@ fun LibraryScreen(
                         }
                     }
                 } else {
-                    items(notebooks.chunked(2)) { rowItems ->
+                    items(notebooks.chunked(columns)) { rowItems ->
                         Row(
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 6.dp),
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 5.dp),
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
                             for (nb in rowItems) {
@@ -291,7 +295,7 @@ fun LibraryScreen(
                                     onMove = { pendingMove = nb },
                                 )
                             }
-                            if (rowItems.size == 1) Spacer(Modifier.weight(1f))
+                            repeat(columns - rowItems.size) { Spacer(Modifier.weight(1f)) }
                         }
                     }
                 }
@@ -417,64 +421,64 @@ private fun NotebookCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(0.78f)
-                .shadow(5.dp, RoundedCornerShape(14.dp))
-                .clip(RoundedCornerShape(14.dp))
+                .shadow(4.dp, RoundedCornerShape(10.dp))
+                .clip(RoundedCornerShape(10.dp))
                 .background(coverBrush(notebook.cover))
                 .clickable { onOpen() },
         ) {
             IconButton(
-                modifier = Modifier.align(Alignment.TopStart).size(38.dp),
+                modifier = Modifier.align(Alignment.TopStart).size(30.dp),
                 onClick = onToggleFavorite,
             ) {
                 Icon(
                     if (notebook.favorite) Icons.Rounded.Star else Icons.Rounded.StarBorder,
                     contentDescription = if (notebook.favorite) "Quitar de favoritos" else "Añadir a favoritos",
                     tint = if (notebook.favorite) Color(0xFFFFD54F) else Color.White.copy(alpha = 0.9f),
-                    modifier = Modifier.size(20.dp),
+                    modifier = Modifier.size(15.dp),
                 )
             }
             IconButton(
-                modifier = Modifier.align(Alignment.TopEnd).size(38.dp),
+                modifier = Modifier.align(Alignment.TopEnd).size(30.dp),
                 onClick = onDelete,
             ) {
                 Icon(
                     Icons.Rounded.Delete,
                     contentDescription = "Eliminar ${notebook.title}",
                     tint = Color.White.copy(alpha = 0.9f),
-                    modifier = Modifier.size(18.dp),
+                    modifier = Modifier.size(14.dp),
                 )
             }
             IconButton(
-                modifier = Modifier.align(Alignment.CenterEnd).size(34.dp),
+                modifier = Modifier.align(Alignment.CenterEnd).size(28.dp),
                 onClick = onMove,
             ) {
                 Icon(
                     Icons.Rounded.Folder,
                     contentDescription = "Mover a carpeta",
                     tint = Color.White.copy(alpha = 0.9f),
-                    modifier = Modifier.size(18.dp),
+                    modifier = Modifier.size(14.dp),
                 )
             }
             Text(
                 notebook.title,
-                modifier = Modifier.align(Alignment.BottomStart).padding(12.dp),
+                modifier = Modifier.align(Alignment.BottomStart).padding(8.dp),
                 color = Color.White,
                 fontWeight = FontWeight.Bold,
-                fontSize = 14.sp,
+                fontSize = 11.sp,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        Spacer(Modifier.height(6.dp))
-        Text(notebook.title, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Spacer(Modifier.height(4.dp))
+        Text(notebook.title, fontWeight = FontWeight.SemiBold, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         Text(
-            "$pageCount ${if (pageCount == 1) "página" else "páginas"}" + (folderName?.let { " · $it" } ?: ""),
-            fontSize = 11.sp,
+            (if (notebook.infiniteCanvas) "Pizarra" else "$pageCount ${if (pageCount == 1) "página" else "páginas"}") + (folderName?.let { " · $it" } ?: ""),
+            fontSize = 9.5.sp,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
-        Spacer(Modifier.height(4.dp))
+        Spacer(Modifier.height(3.dp))
     }
 }
 

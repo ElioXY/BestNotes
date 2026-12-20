@@ -21,8 +21,8 @@ entre dispositivos con un servidor propio escrito en **Rust**.
 
 | Plataforma | Archivo | Estado |
 | --- | --- | --- |
-| Android | `BestNotes-android.apk` del [último release nativo](https://github.com/ElioXY/BestNotes/releases/latest) (v2.2.4) | Firmado con la clave de desarrollo del repo. Android 10 o superior. Instala directo. |
-| iOS | `BestNotes-unsigned.ipa` del [último release nativo](https://github.com/ElioXY/BestNotes/releases/latest) (v2.2.4) | Sin firmar. iPadOS 16 o superior. Se firma con tu Apple ID al instalarlo. |
+| Android | `BestNotes-android.apk` del [último release nativo](https://github.com/ElioXY/BestNotes/releases/latest) (v2.2.5) | Firmado con la clave de desarrollo del repo. Android 10 o superior. Instala directo. |
+| iOS | `BestNotes-unsigned.ipa` del [último release nativo](https://github.com/ElioXY/BestNotes/releases/latest) (v2.2.5) | Sin firmar. iPadOS 16 o superior. Se firma con tu Apple ID al instalarlo. |
 
 Los dos binarios salen de la misma base de código. GitHub Actions compila el `.apk`
 (workflow **Android Build**, Ubuntu) y el `.ipa` (workflow **iOS Build**, Xcode 27) sin

@@ -10,6 +10,8 @@ data class StudentTemplate(
     val orientation: Orientation,
     val cover: CoverStyle,
     val quickStart: Boolean,
+    /** Whiteboard: the notebook opens on the free infinite canvas instead of fixed pages. */
+    val infinite: Boolean = false,
 )
 
 object Templates {
@@ -18,6 +20,18 @@ object Templates {
     private const val AMBER_INK = "#9a5a14"
 
     val all: List<StudentTemplate> = listOf(
+        StudentTemplate(
+            id = "whiteboard",
+            name = "Pizarra",
+            tagline = "Lienzo infinito para ideas y esquemas.",
+            title = "Pizarra",
+            paper = PaperStyle.DOTS,
+            background = PaperColor.WHITE,
+            orientation = Orientation.PORTRAIT,
+            cover = CoverStyle.Gradient("#1F9D8B", "#0E5F57"),
+            quickStart = true,
+            infinite = true,
+        ),
         StudentTemplate(
             id = "blank",
             name = "En blanco",

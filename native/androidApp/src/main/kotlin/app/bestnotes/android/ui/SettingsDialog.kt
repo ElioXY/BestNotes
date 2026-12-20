@@ -203,7 +203,7 @@ fun SettingsDialog(
                                 openUrl(context, SUPPORT_URL)
                             }
                             Text(
-                                "BestNotes 2.2.4 · Apps nativas Android e iOS con lógica KMP compartida.",
+                                "BestNotes 2.2.5 · Apps nativas Android e iOS con lógica KMP compartida.",
                                 modifier = Modifier.padding(top = 16.dp),
                                 fontSize = 11.5.sp,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,

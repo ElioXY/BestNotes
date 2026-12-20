@@ -38,8 +38,11 @@ struct LibraryView: View {
     @State private var folderFilter = "all"
     @State private var showNewFolder = false
     @State private var folderDraft = ""
+    @State private var showRenameFolder = false
+    @State private var renameFolderDraft = ""
 
-    private let columns = [GridItem(.flexible(), spacing: 14), GridItem(.flexible(), spacing: 14)]
+    // Small adaptive cards: 3 columns on iPhone, 6-8 on iPad.
+    private let columns = [GridItem(.adaptive(minimum: 104, maximum: 132), spacing: 12, alignment: .top)]
 
     private var folders: [FolderData] {
         store.library.folders.values.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
@@ -113,11 +116,11 @@ struct LibraryView: View {
                                             RoundedRectangle(cornerRadius: 11)
                                                 .fill(LinearGradient(colors: template.cover.gradientColors, startPoint: .topLeading, endPoint: .bottomTrailing))
                                                 .frame(height: 56)
-                                            Text(template.name)
+                                            Text(L(template.name))
                                                 .font(.system(size: 14, weight: .bold))
                                                 .foregroundColor(Color(hex: "#241C14"))
                                                 .lineLimit(1)
-                                            Text(template.tagline)
+                                            Text(L(template.tagline))
                                                 .font(.system(size: 11))
                                                 .foregroundColor(Color(hex: "#6F6253"))
                                                 .lineLimit(2, reservesSpace: true)
@@ -155,7 +158,7 @@ struct LibraryView: View {
                             .frame(maxWidth: .infinity)
                             .padding(36)
                         } else {
-                            LazyVGrid(columns: columns, spacing: 16) {
+                            LazyVGrid(columns: columns, alignment: .leading, spacing: 12) {
                                 ForEach(list) { nb in
                                     Button {
                                         store.openNotebook(nb.id)
@@ -250,15 +253,29 @@ struct LibraryView: View {
                     folderDraft = ""
                     showNewFolder = true
                 } label: {
-                    Label("Carpeta", systemImage: "folder.badge.plus")
+                    Label(L("Nueva carpeta"), systemImage: "folder.badge.plus")
                         .font(.system(size: 12, weight: .semibold))
-                        .foregroundColor(Color(hex: "#6F6253"))
+                        .foregroundColor(Color(hex: "#274F91"))
                         .padding(.horizontal, 10)
                         .padding(.vertical, 7)
-                        .background(Color(hex: "#FFFDF9"))
+                        .background(Color(hex: "#E3ECFB"))
                         .clipShape(RoundedRectangle(cornerRadius: 12))
                 }
-                if store.library.folders[effectiveFolderFilter] != nil {
+                .accessibilityLabel(Text(L("Nueva carpeta")))
+                if let currentFolder = store.library.folders[effectiveFolderFilter] {
+                    Button {
+                        renameFolderDraft = currentFolder.name
+                        showRenameFolder = true
+                    } label: {
+                        Image(systemName: "pencil")
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundColor(Color(hex: "#6F6253"))
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 7)
+                            .background(Color(hex: "#FFFDF9"))
+                            .clipShape(RoundedRectangle(cornerRadius: 12))
+                    }
+                    .accessibilityLabel(Text(L("Renombrar carpeta")))
                     Button(role: .destructive) {
                         store.deleteFolder(effectiveFolderFilter)
                         folderFilter = "all"
@@ -271,7 +288,7 @@ struct LibraryView: View {
                             .background(Color(hex: "#FFFDF9"))
                             .clipShape(RoundedRectangle(cornerRadius: 12))
                     }
-                    .accessibilityLabel(Text("Eliminar carpeta"))
+                    .accessibilityLabel(Text(L("Eliminar carpeta")))
                 }
             }
             .padding(.horizontal, 14)
@@ -284,6 +301,14 @@ struct LibraryView: View {
                     folderFilter = folder.id
                 }
                 folderDraft = ""
+            }
+        }
+        .alert(L("Renombrar carpeta"), isPresented: $showRenameFolder) {
+            TextField("Nombre", text: $renameFolderDraft)
+            Button("Cancelar", role: .cancel) { renameFolderDraft = "" }
+            Button("Guardar") {
+                store.renameFolder(effectiveFolderFilter, name: renameFolderDraft)
+                renameFolderDraft = ""
             }
         }
     }
@@ -347,37 +372,61 @@ struct LibraryView: View {
     }
 
     private func notebookCard(_ nb: NotebookData) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: 4) {
             ZStack(alignment: .bottomLeading) {
-                RoundedRectangle(cornerRadius: 14)
+                RoundedRectangle(cornerRadius: 10)
                     .fill(LinearGradient(colors: nb.cover.gradientColors, startPoint: .topLeading, endPoint: .bottomTrailing))
                     .aspectRatio(0.78, contentMode: .fit)
-                VStack {
-                    HStack {
-                        Image(systemName: nb.favorite ? "star.fill" : "star")
-                            .font(.system(size: 15, weight: .semibold))
-                            .foregroundColor(nb.favorite ? Color(hex: "#FFD54F") : Color.white.opacity(0.85))
-                            .padding(10)
-                        Spacer()
-                    }
-                    Spacer()
-                }
                 Text(nb.title)
-                    .font(.system(size: 14, weight: .bold))
+                    .font(.system(size: 10.5, weight: .bold))
                     .foregroundColor(.white)
                     .lineLimit(2)
-                    .padding(12)
+                    .padding(8)
             }
-            .shadow(color: .black.opacity(0.16), radius: 5, y: 3)
+            .overlay(alignment: .top) {
+                HStack(spacing: 2) {
+                    Image(systemName: nb.favorite ? "star.fill" : "star")
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundColor(nb.favorite ? Color(hex: "#FFD54F") : Color.white.opacity(0.85))
+                        .padding(6)
+                    Spacer(minLength: 0)
+                    if nb.infiniteCanvas {
+                        Text(L("Pizarra"))
+                            .font(.system(size: 8, weight: .bold))
+                            .foregroundColor(.white)
+                            .padding(.horizontal, 5)
+                            .padding(.vertical, 2)
+                            .background(Color.black.opacity(0.28))
+                            .clipShape(Capsule())
+                            .padding(5)
+                    }
+                }
+            }
+            .shadow(color: .black.opacity(0.16), radius: 4, y: 2)
             Text(nb.title)
-                .font(.system(size: 13, weight: .semibold))
+                .font(.system(size: 11, weight: .semibold))
                 .foregroundColor(Color(hex: "#241C14"))
                 .lineLimit(1)
-            Text((nb.pageIds.count == 1 ? L("1 página") : Lf("%lld páginas", nb.pageIds.count)) + (nb.folderId.flatMap { store.library.folders[$0]?.name }.map { " · \($0)" } ?? ""))
-                .font(.system(size: 11))
+            Text(notebookMeta(nb))
+                .font(.system(size: 9.5))
                 .foregroundColor(Color(hex: "#6F6253"))
                 .lineLimit(1)
         }
+    }
+
+    private func notebookMeta(_ nb: NotebookData) -> String {
+        let base: String
+        if nb.infiniteCanvas {
+            base = L("Pizarra")
+        } else if nb.pageIds.count == 1 {
+            base = L("1 página")
+        } else {
+            base = Lf("%lld páginas", nb.pageIds.count)
+        }
+        if let folder = nb.folderId.flatMap({ store.library.folders[$0]?.name }) {
+            return base + " · " + folder
+        }
+        return base
     }
 
     private func handlePdfImport(_ result: Result<URL, Error>) {

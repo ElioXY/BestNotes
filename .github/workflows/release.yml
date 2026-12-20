@@ -157,9 +157,9 @@ jobs:
       - name: Create or update GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          name: BestNotes 2.2.4 (nativo, listo para tiendas)
+          name: BestNotes 2.2.5 (nativo, listo para tiendas)
           body: |
-            ## BestNotes 2.2.4 nativo — listo para tiendas
+            ## BestNotes 2.2.5 nativo — listo para tiendas
 
             Apps nativas para Android e iOS. La interfaz usa Jetpack Compose y SwiftUI; no usa HTML/CSS.
 
@@ -174,7 +174,12 @@ jobs:
             - AAB firmado para Google Play (Play App Signing) e IPA con `PrivacyInfo.xcprivacy` y `ITSAppUsesNonExemptEncryption = false`.
             - Workflow `iOS App Store (signed)` listo para archivar y subir a TestFlight cuando se añadan los secretos de Apple Developer.
 
-            ### Novedades 2.2.4
+            ### Novedades 2.2.5
+            - **Cuadernos más pequeños en la pantalla de inicio:** la cuadrícula de cuadernos usa tarjetas pequeñas adaptativas en iOS y Android. En iPad y tablets caben muchas más por fila y en el móvil caben tres.
+            - **Carpetas más visibles:** botón destacado «Nueva carpeta» en la fila de carpetas, además de mover cuadernos a una carpeta, filtrar por carpeta y eliminarla. En iOS también se puede renombrar la carpeta seleccionada.
+            - **Pizarras:** nueva plantilla «Pizarra» en «Empieza con una plantilla», la primera de la fila. Crea un cuaderno que se abre directamente en el lienzo infinito, con distintivo «Pizarra» en su tarjeta. En el cuaderno, el botón de la barra superior sigue cambiando entre páginas y pizarra.
+
+            ### Incluido desde 2.2.4
             - **Barra inferior compacta en iOS:** las acciones de la página (IA, Estudio, Buscar, Páginas, Compartir, Imagen, Cámara, Sticker y Grabar) se abren desde un solo botón «Más» en la barra inferior, en lugar de ocupar toda la barra.
             - **Herramientas de escritura fijas en iOS:** la barra de lápices ya no es el selector flotante de PencilKit que tapaba la cabecera; ahora hay una barra fija sobre la página con Bolígrafo, Marcador, Borrador, Lazo, Regla y colores, que controla el motor PencilKit (Apple Pencil, presión, inclinación y formas automáticas siguen igual).
 
