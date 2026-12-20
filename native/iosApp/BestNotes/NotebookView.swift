@@ -16,6 +16,7 @@ struct NotebookView: View {
     @State private var showSplit = false
     @State private var splitRightId: String? = nil
     @State private var floating: FloatingTarget? = nil
+    @StateObject private var pomodoro = PomodoroController()
 
     @State private var pageIndex = 0
     @State private var showRename = false
@@ -73,6 +74,9 @@ struct NotebookView: View {
             }
             if let floating {
                 FloatingWebWindow(target: floating, onClose: { self.floating = nil })
+            }
+            if pomodoro.visible {
+                FloatingPomodoroView(controller: pomodoro)
             }
         }
         .navigationTitle(compact ? "" : (notebook?.title ?? L("Cuaderno")))
@@ -154,6 +158,7 @@ struct NotebookView: View {
                 .filter { $0.id != notebookId }
                 .sorted { $0.lastOpenedAt > $1.lastOpenedAt }
             StudyToolsSheet(
+                pomodoro: pomodoro,
                 otherNotebooks: Array(others),
                 onOpenSplit: { id in
                     if let external = onOpenSplit {
@@ -466,6 +471,9 @@ struct NotebookView: View {
                 Button { showSearch = true } label: { Label(L("Buscar"), systemImage: "magnifyingglass") }
                 Button { showPages = true } label: { Label(L("Páginas"), systemImage: "doc.on.doc") }
                 Divider()
+                Button { openFloatingBrowser("https://www.google.com", L("Navegador")) } label: { Label(L("Navegador"), systemImage: "globe") }
+                Button { openFloatingBrowser("https://www.youtube.com", "YouTube") } label: { Label("YouTube", systemImage: "play.rectangle") }
+                Divider()
                 Button { showShare = true } label: { Label(L("Compartir"), systemImage: "square.and.arrow.up") }
                 Button { showPhotoPicker = true } label: { Label(L("Imagen"), systemImage: "photo") }
                 Button { showCamera = true } label: { Label(L("Cámara"), systemImage: "camera") }
@@ -493,6 +501,11 @@ struct NotebookView: View {
         .padding(.vertical, 5)
         .background(Color(hex: "#FFFDF9"))
         .overlay(Divider(), alignment: .top)
+    }
+
+    private func openFloatingBrowser(_ urlString: String, _ title: String) {
+        guard let url = URL(string: urlString) else { return }
+        floating = FloatingTarget(url: url, title: title)
     }
 
     private func toggleRecording(_ page: PageData) {

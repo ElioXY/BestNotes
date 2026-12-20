@@ -376,6 +376,13 @@ Se abren en una ventana flotante dentro de BestNotes. Puedes moverla y cambiar s
 Arrastrar ventana=Drag window
 Cerrar ventana=Close window
 Pomodoro=Pomodoro
+Personalizar tiempo=Custom time
+El temporizador sigue en una ventana flotante mientras escribes.=The timer stays in a floating window while you write.
+¡Tiempo!=Time's up!
+Temporizador Pomodoro=Pomodoro timer
+Cerrar Pomodoro=Close Pomodoro
+Dirección web o enlace de YouTube=Web address or YouTube link
+Ir=Go
 Cancelar=Cancel
 Estudio=Study
 Buscar=Search
@@ -461,7 +468,7 @@ No se pudo reproducir el audio.=Could not play the audio.
 Política de privacidad=Privacy policy
 Soporte=Support
 Privacidad y soporte=Privacy and support
-BestNotes 2.2.5 · Apps nativas Android e iOS con lógica KMP compartida.=BestNotes 2.2.5 · Native Android and iOS apps with shared KMP logic.
+BestNotes 2.2.6 · Apps nativas Android e iOS con lógica KMP compartida.=BestNotes 2.2.6 · Native Android and iOS apps with shared KMP logic.
     """.trimIndent()
 
     private val bySpanish: Map<String, String> = buildMap {

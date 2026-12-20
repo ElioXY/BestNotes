@@ -463,6 +463,7 @@ struct StudyTaskItem: Codable, Identifiable {
 
 struct StudyToolsSheet: View {
     @Environment(\.dismiss) private var dismiss
+    @ObservedObject var pomodoro: PomodoroController
     var otherNotebooks: [NotebookData] = []
     var onOpenSplit: (String) -> Void = { _ in }
     var onCreateAndSplit: () -> Void = {}
@@ -470,13 +471,9 @@ struct StudyToolsSheet: View {
 
     @State private var tasks: [StudyTaskItem] = []
     @State private var newTask = ""
-    @State private var secondsLeft = 25 * 60
-    @State private var focusMinutes = 25
-    @State private var running = false
     @State private var urlDraft = ""
     @State private var note: String? = nil
 
-    private let timer = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
     private let tasksKey = "bestnotes.tasks.v2"
 
     var body: some View {
@@ -509,36 +506,43 @@ struct StudyToolsSheet: View {
                     }
                 }
 
-                Section("Pomodoro") {
+                Section(L("Pomodoro")) {
                     HStack {
-                        Text(String(format: "%02d:%02d", secondsLeft / 60, secondsLeft % 60))
+                        Text(pomodoro.clock)
                             .font(.system(size: 38, weight: .bold, design: .rounded))
+                            .monospacedDigit()
                         Spacer()
-                        Button("25 min") {
-                            focusMinutes = 25
-                            secondsLeft = 25 * 60
-                            running = false
-                        }
-                        .buttonStyle(.bordered)
-                        Button("5 min") {
-                            focusMinutes = 5
-                            secondsLeft = 5 * 60
-                            running = false
-                        }
-                        .buttonStyle(.bordered)
-                    }
-                    HStack(spacing: 10) {
-                        Button(running ? "Pausar" : "Iniciar") {
-                            if secondsLeft <= 0 { secondsLeft = focusMinutes * 60 }
-                            running.toggle()
+                        Button(pomodoro.running ? L("Pausar") : L("Iniciar")) {
+                            let starting = !pomodoro.running
+                            pomodoro.toggle()
+                            if starting { dismiss() }
                         }
                         .buttonStyle(.borderedProminent)
-                        Button("Reiniciar") {
-                            running = false
-                            secondsLeft = focusMinutes * 60
+                        Button(L("Reiniciar")) {
+                            pomodoro.reset()
                         }
                         .buttonStyle(.bordered)
                     }
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 8) {
+                            ForEach(PomodoroController.presets, id: \.self) { value in
+                                Button((pomodoro.minutes == value ? "✓ " : "") + "\(value) min") {
+                                    pomodoro.setMinutes(value)
+                                }
+                                .buttonStyle(.bordered)
+                            }
+                        }
+                    }
+                    Stepper(
+                        value: Binding(get: { pomodoro.minutes }, set: { pomodoro.setMinutes($0) }),
+                        in: PomodoroController.minMinutes...PomodoroController.maxMinutes,
+                        step: PomodoroController.stepMinutes
+                    ) {
+                        Text(L("Personalizar tiempo") + ": \(pomodoro.minutes) min")
+                    }
+                    Text(L("El temporizador sigue en una ventana flotante mientras escribes."))
+                        .font(.footnote)
+                        .foregroundColor(.secondary)
                 }
 
                 Section("Tareas") {
@@ -607,14 +611,6 @@ struct StudyToolsSheet: View {
                 }
             }
             .onAppear { loadTasks() }
-            .onReceive(timer) { _ in
-                guard running else { return }
-                if secondsLeft > 0 {
-                    secondsLeft -= 1
-                } else {
-                    running = false
-                }
-            }
         }
     }
 

@@ -24,7 +24,9 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DragIndicator
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -36,6 +38,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -61,6 +64,8 @@ fun FloatingWebWindow(
         var width by remember(target.url) { mutableStateOf(minOf(360.dp, boxW - 24.dp).coerceAtLeast(240.dp)) }
         var height by remember(target.url) { mutableStateOf(minOf(440.dp, boxH - 120.dp).coerceAtLeast(260.dp)) }
         var offset by remember(target.url) { mutableStateOf(Offset.Zero) }
+        var address by remember(target.url) { mutableStateOf(target.url) }
+        var loadedUrl by remember(target.url) { mutableStateOf(target.url) }
         val topPadding = 64.dp
         val endPadding = 10.dp
         val maxDragX = with(density) { (boxW - width - endPadding - 4.dp).toPx().coerceAtLeast(0f) }
@@ -117,8 +122,29 @@ fun FloatingWebWindow(
                         )
                     }
                 }
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    OutlinedTextField(
+                        value = address,
+                        onValueChange = { address = it },
+                        modifier = Modifier.weight(1f),
+                        placeholder = { Text("Dirección web o enlace de YouTube", fontSize = 11.sp) },
+                        textStyle = TextStyle(fontSize = 12.sp),
+                        singleLine = true,
+                        shape = RoundedCornerShape(10.dp),
+                    )
+                    TextButton(onClick = {
+                        val next = normalizeFloatingUrl(address)
+                        if (next != null) {
+                            loadedUrl = next
+                            address = next
+                        }
+                    }) { Text("Ir", fontSize = 12.sp) }
+                }
                 Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                    AndroidWebView(url = target.url, modifier = Modifier.fillMaxSize())
+                    AndroidWebView(url = loadedUrl, modifier = Modifier.fillMaxSize())
                     Box(
                         modifier = Modifier
                             .align(Alignment.BottomEnd)
@@ -150,9 +176,24 @@ fun FloatingWebWindow(
     }
 }
 
+/**
+ * Turns what the student typed in the floating window's address bar into a loadable URL:
+ * YouTube links become inline embeds, domains get https and anything else becomes a search.
+ */
+internal fun normalizeFloatingUrl(input: String): String? {
+    val raw = input.trim()
+    if (raw.isEmpty()) return null
+    val videoId = Regex("(?:youtu\\.be/|v=|/embed/|/shorts/|/live/)([A-Za-z0-9_-]{11})").find(raw)?.groupValues?.getOrNull(1)
+    if (videoId != null) return "https://www.youtube.com/embed/$videoId?playsinline=1&rel=0"
+    if (Regex("^https?://", RegexOption.IGNORE_CASE).containsMatchIn(raw)) return raw
+    if (Regex("^[\\w-]+(\\.[\\w-]+)+(:\\d+)?([/?#].*)?$").matches(raw)) return "https://$raw"
+    return "https://www.google.com/search?q=" + java.net.URLEncoder.encode(raw, "UTF-8")
+}
+
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
 private fun AndroidWebView(url: String, modifier: Modifier = Modifier) {
+    val holder = remember { arrayOfNulls<String>(1) }
     AndroidView(
         modifier = modifier,
         factory = { ctx ->
@@ -166,11 +207,15 @@ private fun AndroidWebView(url: String, modifier: Modifier = Modifier) {
                     ViewGroup.LayoutParams.MATCH_PARENT,
                     ViewGroup.LayoutParams.MATCH_PARENT,
                 )
+                holder[0] = url
                 loadUrl(url)
             }
         },
         update = { view ->
-            if (view.url != url) view.loadUrl(url)
+            if (holder[0] != url) {
+                holder[0] = url
+                view.loadUrl(url)
+            }
         },
     )
 }
