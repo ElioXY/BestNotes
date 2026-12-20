@@ -482,7 +482,7 @@ No se pudo reproducir el audio.=Could not play the audio.
 Política de privacidad=Privacy policy
 Soporte=Support
 Privacidad y soporte=Privacy and support
-BestNotes 2.2.9 · Apps nativas Android e iOS con lógica KMP compartida.=BestNotes 2.2.9 · Native Android and iOS apps with shared KMP logic.
+BestNotes 2.2.10 · Apps nativas Android e iOS con lógica KMP compartida.=BestNotes 2.2.10 · Native Android and iOS apps with shared KMP logic.
     """.trimIndent()
 
     private val bySpanish: Map<String, String> = buildMap {

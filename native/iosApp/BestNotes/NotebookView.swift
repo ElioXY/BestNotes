@@ -242,24 +242,9 @@ struct NotebookView: View {
                 .font(.system(size: 13, weight: .bold))
                 .lineLimit(1)
             Spacer(minLength: 4)
-            Button {
-                showShare = true
-            } label: {
-                Image(systemName: "square.and.arrow.up")
-                    .font(.system(size: 13, weight: .bold))
-                    .frame(width: 28, height: 30)
+            ForEach(topBarShortcuts) { shortcut in
+                compactTopBarButton(shortcut)
             }
-            .accessibilityLabel(Text(L("Compartir")))
-            Button {
-                if store.addPage(to: notebookId) != nil {
-                    pageIndex = max(0, (store.library.notebooks[notebookId]?.pageIds.count ?? 1) - 1)
-                }
-            } label: {
-                Image(systemName: "plus")
-                    .font(.system(size: 13, weight: .bold))
-                    .frame(width: 28, height: 30)
-            }
-            .accessibilityLabel(Text("Añadir página"))
         }
         .foregroundColor(.white)
         .padding(.horizontal, 8)
@@ -533,6 +518,17 @@ struct NotebookView: View {
 
     private var topBarShortcuts: [TopBarShortcut] {
         TopBarShortcut.decode(topBarShortcutsRaw)
+    }
+
+    private func compactTopBarButton(_ shortcut: TopBarShortcut) -> some View {
+        Button {
+            runTopBarShortcut(shortcut)
+        } label: {
+            Image(systemName: shortcut.icon(infiniteCanvas: infiniteCanvas, recording: audio.isRecording))
+                .font(.system(size: 13, weight: .bold))
+                .frame(width: 27, height: 30)
+        }
+        .accessibilityLabel(Text(L(shortcutAccessibilityLabel(shortcut))))
     }
 
     private var topBarShortcutsBinding: Binding<[TopBarShortcut]> {
