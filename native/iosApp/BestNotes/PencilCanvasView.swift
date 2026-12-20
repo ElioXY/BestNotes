@@ -78,7 +78,8 @@ struct PencilCanvasView: UIViewRepresentable {
             case .pen:
                 canvas.tool = PKInkingTool(.pen, color: UIColor(hex: p.colorHex), width: CGFloat(p.width))
             case .highlighter:
-                canvas.tool = PKInkingTool(.highlighter, color: UIColor(hex: p.colorHex), width: CGFloat(p.width))
+                // PencilKit's marker ink is the semi-transparent highlighter.
+                canvas.tool = PKInkingTool(.marker, color: UIColor(hex: p.colorHex), width: CGFloat(p.width))
             case .eraser:
                 canvas.tool = PKEraserTool(.bitmap)
             case .lasso:
