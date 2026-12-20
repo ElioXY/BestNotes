@@ -157,9 +157,9 @@ jobs:
       - name: Create or update GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          name: BestNotes 2.2.2 (nativo, listo para tiendas)
+          name: BestNotes 2.2.3 (nativo, listo para tiendas)
           body: |
-            ## BestNotes 2.2.2 nativo — listo para tiendas
+            ## BestNotes 2.2.3 nativo — listo para tiendas
 
             Apps nativas para Android e iOS. La interfaz usa Jetpack Compose y SwiftUI; no usa HTML/CSS.
 
@@ -174,7 +174,12 @@ jobs:
             - AAB firmado para Google Play (Play App Signing) e IPA con `PrivacyInfo.xcprivacy` y `ITSAppUsesNonExemptEncryption = false`.
             - Workflow `iOS App Store (signed)` listo para archivar y subir a TestFlight cuando se añadan los secretos de Apple Developer.
 
-            ### Novedades 2.2.2
+            ### Novedades 2.2.3
+            - **Zoom con los dedos arreglado en Android:** el lienzo por páginas ahora amplía y reduce con pinza de dos dedos (75 %–300 %, anclado a los dedos) y se mueve con dos dedos. Al apoyar un segundo dedo se cancela el trazo en curso.
+            - **Zoom con los dedos arreglado en iOS:** en el lienzo infinito, la pinza ya no pierde contra el gesto de dibujo; al apoyar un segundo dedo se cancela el trazo y, tras la pinza, el dedo que queda no dibuja hasta levantarse.
+            - Ajuste menor en el lienzo infinito de Android: los borrados ya aplicados se guardan al empezar una pinza.
+
+            ### Incluido desde 2.2.2
             - En Ajustes, enlaces visibles a la política de privacidad (https://elioxy.github.io/BestNotes/privacy.html) y al soporte (https://github.com/ElioXY/BestNotes/issues) en Android e iOS.
             - Títulos de sección traducidos al inglés en Ajustes de Android.
 

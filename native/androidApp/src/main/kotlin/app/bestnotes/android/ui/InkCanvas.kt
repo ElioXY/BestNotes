@@ -98,6 +98,8 @@ private class DragState {
     var lastRawPoint: Point? = null
     /** Area + speed palm guard for finger writing without a stylus. */
     val guard = PalmGuard()
+    var navActive = false
+    var navStartDist = 1.0
 }
 
 @Composable
@@ -123,6 +125,11 @@ fun InkCanvas(
     onSelectionChange: (Set<String>) -> Unit,
     onRulerMove: (RulerGuide) -> Unit,
     onTextTap: ((Point) -> Unit)? = null,
+    /** Two-finger pan/zoom gesture: start midpoint in raw screen coordinates. */
+    onNavStart: ((rawMidX: Float, rawMidY: Float) -> Unit)? = null,
+    /** Current midpoint in raw screen coordinates and cumulative pinch factor since start. */
+    onNavMove: ((rawMidX: Float, rawMidY: Float, factor: Float) -> Unit)? = null,
+    onNavEnd: (() -> Unit)? = null,
 ) {
     val (pageW, pageH) = remember(page.orientation) { pageSize(page.orientation) }
     var pxScale by remember { mutableStateOf(0.3f) }
@@ -502,6 +509,7 @@ fun InkCanvas(
 
     fun cancel() {
         drag.mode = Mode.NONE
+        drag.navActive = false
         drag.active = null
         activeStroke = null
         lassoPolygon = emptyList()
@@ -511,6 +519,51 @@ fun InkCanvas(
         drag.lastErasePoint = null
         drag.lastRawPoint = null
         draftStrokes = page.strokes
+    }
+
+    /** Midpoint (raw screen coordinates) and distance between the first two pointers. */
+    fun rawMidAndDist(event: MotionEvent): Triple<Float, Float, Float> {
+        val offX = event.rawX - event.x
+        val offY = event.rawY - event.y
+        val x0 = event.getX(0)
+        val y0 = event.getY(0)
+        val x1 = event.getX(1)
+        val y1 = event.getY(1)
+        val midX = (x0 + x1) / 2f + offX
+        val midY = (y0 + y1) / 2f + offY
+        val dist = hypot((x1 - x0).toDouble(), (y1 - y0).toDouble()).toFloat().coerceAtLeast(1f)
+        return Triple(midX, midY, dist)
+    }
+
+    /** Second finger: drop the stroke/lasso in progress and switch to two-finger nav. */
+    fun beginNav(event: MotionEvent) {
+        when (drag.mode) {
+            Mode.ERASE -> if (drag.eraseChanged) onStrokesCommit(draftStrokes)
+            Mode.MOVE_SELECTION -> drag.moveBefore?.let { draftStrokes = it }
+            else -> Unit
+        }
+        drag.mode = Mode.NONE
+        drag.active = null
+        activeStroke = null
+        lassoPolygon = emptyList()
+        drag.lasso = mutableListOf()
+        drag.moveBefore = null
+        drag.rulerEdge = null
+        val (midX, midY, dist) = rawMidAndDist(event)
+        drag.navStartDist = dist.toDouble()
+        drag.navActive = true
+        onNavStart?.invoke(midX, midY)
+    }
+
+    fun moveNav(event: MotionEvent) {
+        val (midX, midY, dist) = rawMidAndDist(event)
+        onNavMove?.invoke(midX, midY, (dist / drag.navStartDist).toFloat())
+    }
+
+    fun endNav() {
+        if (!drag.navActive) return
+        drag.navActive = false
+        onNavEnd?.invoke()
     }
 
     Canvas(
@@ -529,15 +582,32 @@ fun InkCanvas(
                         val handled = handleDown(event)
                         if (handled) true else false
                     }
+                    MotionEvent.ACTION_POINTER_DOWN -> {
+                        if (event.pointerCount >= 2 && !drag.navActive) {
+                            beginNav(event)
+                            true
+                        } else {
+                            drag.navActive
+                        }
+                    }
                     MotionEvent.ACTION_MOVE -> {
-                        handleMove(event)
+                        if (drag.navActive) {
+                            if (event.pointerCount >= 2) moveNav(event)
+                        } else {
+                            handleMove(event)
+                        }
+                        true
+                    }
+                    MotionEvent.ACTION_POINTER_UP -> {
+                        if (drag.navActive && event.pointerCount <= 2) endNav()
                         true
                     }
                     MotionEvent.ACTION_UP -> {
-                        handleUp()
+                        if (drag.navActive) endNav() else handleUp()
                         true
                     }
                     MotionEvent.ACTION_CANCEL -> {
+                        endNav()
                         cancel()
                         true
                     }
