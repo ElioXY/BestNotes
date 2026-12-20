@@ -84,6 +84,17 @@ final class PDFStore {
                 pdfImage.draw(in: full)
             } else if page.kind != "pdf" {
                 drawPaperLines(page: page, size: logical, cg: cg)
+                if page.kind == "text", let typed = page.typed, !typed.isEmpty {
+                    let para = NSMutableParagraphStyle()
+                    para.lineSpacing = 12
+                    let attrs: [NSAttributedString.Key: Any] = [
+                        .font: UIFont.systemFont(ofSize: 36),
+                        .foregroundColor: UIColor(hex: "#241C14"),
+                        .paragraphStyle: para,
+                    ]
+                    let rect = CGRect(x: 136, y: 150, width: logical.width - 272, height: logical.height - 300)
+                    (typed as NSString).draw(with: rect, options: [.usesLineFragmentOrigin, .usesFontLeading], attributes: attrs, context: nil)
+                }
             }
 
             // Strokes created in Android (PencilKit ink is rendered from pencilData below).

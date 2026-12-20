@@ -281,6 +281,7 @@ struct StudentTemplate: Identifiable {
 
 enum Templates {
     static let all: [StudentTemplate] = [
+        StudentTemplate(id: "whiteboard", name: "Pizarra", tagline: "Lienzo infinito para ideas y esquemas.", title: "Pizarra", paper: "dots", background: "white", orientation: "portrait", cover: CoverSpec(type: "gradient", from: "#1F9D8B", to: "#0E5F57"), quickStart: true),
         StudentTemplate(id: "blank", name: "En blanco", tagline: "Un cuaderno libre para lo que surja.", title: "Cuaderno nuevo", paper: "ruled", background: "white", orientation: "portrait", cover: CoverSpec(type: "solid", color: "#F2C94C"), quickStart: false),
         StudentTemplate(id: "cornell", name: "Cornell", tagline: "Apuntes, preguntas clave y repaso.", title: "Apuntes Cornell", paper: "cornell", background: "ivory", orientation: "portrait", cover: CoverSpec(type: "solid", color: "#F2994A"), quickStart: true),
         StudentTemplate(id: "class", name: "Notas de clase", tagline: "Título y fecha listos para cada lección.", title: "Notas de clase", paper: "ruled", background: "white", orientation: "portrait", cover: CoverSpec(type: "gradient", from: "#2D9CDB", to: "#274F91"), quickStart: true),

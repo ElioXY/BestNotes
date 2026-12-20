@@ -157,9 +157,9 @@ jobs:
       - name: Create or update GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          name: BestNotes 2.2.10 (nativo, listo para tiendas)
+          name: BestNotes 2.2.11 (nativo, listo para tiendas)
           body: |
-            ## BestNotes 2.2.10 nativo — listo para tiendas
+            ## BestNotes 2.2.11 nativo — listo para tiendas
 
             Apps nativas para Android e iOS. La interfaz usa Jetpack Compose y SwiftUI; no usa HTML/CSS.
 
@@ -174,7 +174,12 @@ jobs:
             - AAB firmado para Google Play (Play App Signing) e IPA con `PrivacyInfo.xcprivacy` y `ITSAppUsesNonExemptEncryption = false`.
             - Workflow `iOS App Store (signed)` listo para archivar y subir a TestFlight cuando se añadan los secretos de Apple Developer.
 
-            ### Novedades 2.2.10
+            ### Novedades 2.2.11
+            - **Botón + con todas las creaciones (iOS):** el botón flotante + abre un menú con Crear cuaderno, Pizarras, Documento de texto, Importar documentos (PDF o texto) y Crear carpeta.
+            - **Documentos de texto (iOS):** nuevo tipo de documento con editor de texto, guardado automático, recuento de palabras, exportación a PDF/Markdown y tarjeta propia en la biblioteca. También se pueden importar archivos de texto.
+            - **Zoom arreglado (iOS):** la pinza de dos dedos amplía la página con el papel y la tinta alineados, y se añaden controles −, porcentaje (toca para volver al 100 %) y +.
+
+            ### Incluido desde 2.2.10
             - **Barra superior personalizable en la vista dividida (iOS):** la cabecera compacta de cada cuaderno en la vista dividida usa ahora los mismos accesos elegidos y ordenados en «Personalizar barra», en lugar de tener botones fijos.
 
             ### Incluido desde 2.2.9

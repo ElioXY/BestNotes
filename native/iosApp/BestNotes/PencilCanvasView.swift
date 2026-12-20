@@ -20,6 +20,8 @@ struct PencilCanvasView: UIViewRepresentable {
     var colorHex: String = "#241C14"
     var width: Double = 3.0
     var rulerActive: Bool = false
+    @Binding var zoomScale: CGFloat
+    @Binding var zoomOffset: CGPoint
     let onChange: (String, CGSize) -> Void
 
     func makeCoordinator() -> Coordinator {
@@ -36,7 +38,10 @@ struct PencilCanvasView: UIViewRepresentable {
         canvas.maximumZoomScale = 3.0
         canvas.bouncesZoom = true
         canvas.alwaysBounceVertical = false
+        canvas.showsVerticalScrollIndicator = false
+        canvas.showsHorizontalScrollIndicator = false
         canvas.contentMode = .redraw
+        canvas.zoomScale = max(canvas.minimumZoomScale, min(canvas.maximumZoomScale, zoomScale))
         if let encoded = pencilData, let data = Data(base64Encoded: encoded), let drawing = try? PKDrawing(data: data) {
             canvas.drawing = drawing
         }
@@ -48,6 +53,14 @@ struct PencilCanvasView: UIViewRepresentable {
     func updateUIView(_ canvas: PKCanvasView, context: Context) {
         context.coordinator.parent = self
         context.coordinator.applyToolIfNeeded(to: canvas)
+        // Zoom changed from the on-screen zoom buttons or reset; pinch changes arrive through the delegate.
+        let targetZoom = max(canvas.minimumZoomScale, min(canvas.maximumZoomScale, zoomScale))
+        if abs(canvas.zoomScale - targetZoom) > 0.01, !canvas.isZooming, !canvas.isTracking {
+            canvas.setZoomScale(targetZoom, animated: false)
+            if abs(targetZoom - 1.0) < 0.001 {
+                canvas.setContentOffset(.zero, animated: false)
+            }
+        }
         guard let encoded = pencilData, let data = Data(base64Encoded: encoded) else { return }
         if let incoming = try? PKDrawing(data: data), canvas.drawing.dataRepresentation() != incoming.dataRepresentation() {
             context.coordinator.isUpdating = true
@@ -103,6 +116,29 @@ struct PencilCanvasView: UIViewRepresentable {
             )
             guard signature != lastToolSignature else { return }
             applyTool(to: canvas)
+        }
+
+        func scrollViewDidZoom(_ scrollView: UIScrollView) {
+            publishViewport(scrollView)
+        }
+
+        func scrollViewDidScroll(_ scrollView: UIScrollView) {
+            publishViewport(scrollView)
+        }
+
+        /// Keeps the SwiftUI paper layer in step with PencilKit's native pinch zoom and pan.
+        private func publishViewport(_ scrollView: UIScrollView) {
+            let z = scrollView.zoomScale
+            let off = scrollView.contentOffset
+            DispatchQueue.main.async { [weak self] in
+                guard let self else { return }
+                if abs(self.parent.zoomScale - z) > 0.001 {
+                    self.parent.zoomScale = z
+                }
+                if abs(self.parent.zoomOffset.x - off.x) > 0.5 || abs(self.parent.zoomOffset.y - off.y) > 0.5 {
+                    self.parent.zoomOffset = off
+                }
+            }
         }
 
         func canvasViewDrawingDidChange(_ canvasView: PKCanvasView) {

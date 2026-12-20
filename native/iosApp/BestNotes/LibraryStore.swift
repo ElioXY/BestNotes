@@ -99,7 +99,7 @@ final class LibraryStore: ObservableObject {
     }
 
     @discardableResult
-    func createNotebook(templateId: String = "blank", title: String? = nil) -> NotebookData {
+    func createNotebook(templateId: String = "blank", title: String? = nil, folderId: String? = nil) -> NotebookData {
         let template = Templates.get(templateId)
         let stamp = now()
         let page = PageData(
@@ -115,6 +115,7 @@ final class LibraryStore: ObservableObject {
             id: sharedId(),
             title: (title ?? "").nonEmpty ?? template.title,
             cover: template.cover,
+            folderId: folderId.flatMap { library.folders[$0] != nil ? $0 : nil },
             createdAt: stamp,
             updatedAt: stamp,
             lastOpenedAt: stamp,
@@ -127,9 +128,45 @@ final class LibraryStore: ObservableObject {
         return notebook
     }
 
+    /// Creates a text document: a single page of kind `text` whose body lives in `typed`.
+    @discardableResult
+    func createTextDocument(title: String? = nil, text: String = "", folderId: String? = nil) -> NotebookData {
+        let stamp = now()
+        let page = PageData(
+            id: sharedId(),
+            kind: "text",
+            paper: "blank",
+            background: "white",
+            typed: text,
+            createdAt: stamp,
+            updatedAt: stamp
+        )
+        let clean = (title ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let notebook = NotebookData(
+            id: sharedId(),
+            title: clean.isEmpty ? L("Documento de texto") : clean,
+            cover: CoverSpec(type: "gradient", from: "#2F6FED", to: "#274F91"),
+            folderId: folderId.flatMap { library.folders[$0] != nil ? $0 : nil },
+            createdAt: stamp,
+            updatedAt: stamp,
+            lastOpenedAt: stamp,
+            pageIds: [page.id]
+        )
+        library.pages[page.id] = page
+        library.notebooks[notebook.id] = notebook
+        save()
+        return notebook
+    }
+
+    /// True when the notebook is a text document (its first page has kind `text`).
+    func isTextNotebook(_ notebook: NotebookData) -> Bool {
+        guard let first = notebook.pageIds.first, let page = library.pages[first] else { return false }
+        return page.kind == "text"
+    }
+
     /// Creates a notebook with one page per imported PDF page.
     @discardableResult
-    func importPdfNotebook(pdfId: String, name: String, size: Int64, pageCount: Int) -> NotebookData {
+    func importPdfNotebook(pdfId: String, name: String, size: Int64, pageCount: Int, folderId: String? = nil) -> NotebookData {
         let stamp = now()
         let count = max(1, pageCount)
         var pages: [PageData] = []
@@ -153,6 +190,7 @@ final class LibraryStore: ObservableObject {
             id: sharedId(),
             title: clean.nonEmpty ?? "Documento",
             cover: CoverSpec(type: "solid", color: "#3B6FB6"),
+            folderId: folderId.flatMap { library.folders[$0] != nil ? $0 : nil },
             createdAt: stamp,
             updatedAt: stamp,
             lastOpenedAt: stamp,

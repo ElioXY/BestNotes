@@ -60,16 +60,20 @@ struct NotebookView: View {
             VStack(spacing: 0) {
                 if compact { compactHeader }
                 if let page {
-                    if infiniteCanvas {
-                        InfiniteCanvasView(store: store, notebookId: notebookId, page: page)
-                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    if page.kind == "text" {
+                        textDocumentEditor(page)
                     } else {
-                        pageNavBar(page)
-                        pencilToolbar()
-                        pageCanvas(page)
+                        if infiniteCanvas {
+                            InfiniteCanvasView(store: store, notebookId: notebookId, page: page)
+                                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        } else {
+                            pageNavBar(page)
+                            pencilToolbar()
+                            pageCanvas(page)
+                        }
+                        recordingsBar(page)
+                        dock(page)
                     }
-                    recordingsBar(page)
-                    dock(page)
                 } else {
                     Text("Esta página no está disponible.")
                         .foregroundColor(Color(hex: "#241C14"))
@@ -99,7 +103,7 @@ struct NotebookView: View {
         .toolbarColorScheme(.dark, for: .navigationBar)
         .toolbar {
             ToolbarItemGroup(placement: .navigationBarTrailing) {
-                ForEach(topBarShortcuts) { shortcut in
+                ForEach(toolbarShortcuts) { shortcut in
                     topBarButton(shortcut)
                 }
             }
@@ -242,7 +246,7 @@ struct NotebookView: View {
                 .font(.system(size: 13, weight: .bold))
                 .lineLimit(1)
             Spacer(minLength: 4)
-            ForEach(topBarShortcuts) { shortcut in
+            ForEach(toolbarShortcuts) { shortcut in
                 compactTopBarButton(shortcut)
             }
         }
@@ -307,47 +311,96 @@ struct NotebookView: View {
         return summary.isEmpty ? fallback : summary
     }
 
+    private var isTextDocument: Bool {
+        page?.kind == "text"
+    }
+
+    /// Text documents keep Rename and Share in the bar; the rest of the shortcuts are for pages.
+    private var toolbarShortcuts: [TopBarShortcut] {
+        isTextDocument ? [.rename, .share] : topBarShortcuts
+    }
+
+    private func textDocumentEditor(_ page: PageData) -> some View {
+        let text = Binding<String>(
+            get: { store.library.pages[page.id]?.typed ?? "" },
+            set: { value in
+                updatePage(page.id) { $0.typed = value }
+            }
+        )
+        let words = text.wrappedValue.split(whereSeparator: { $0.isWhitespace }).count
+        return VStack(spacing: 0) {
+            GeometryReader { geo in
+                ZStack {
+                    Color(hex: "#EFE8DA")
+                    ZStack(alignment: .topLeading) {
+                        Color(hex: "#FFFDF9")
+                        if text.wrappedValue.isEmpty {
+                            Text(L("Empieza a escribir…"))
+                                .font(.system(size: 17))
+                                .foregroundColor(Color(hex: "#9A8F80"))
+                                .padding(.horizontal, 19)
+                                .padding(.vertical, 18)
+                                .allowsHitTesting(false)
+                        }
+                        TextEditor(text: text)
+                            .font(.system(size: 17))
+                            .lineSpacing(6)
+                            .foregroundColor(Color(hex: "#241C14"))
+                            .scrollContentBackground(.hidden)
+                            .background(Color.clear)
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 10)
+                    }
+                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .shadow(color: .black.opacity(0.10), radius: 8, y: 3)
+                    .frame(maxWidth: min(820, geo.size.width - 24))
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 12)
+                }
+            }
+            HStack(spacing: 8) {
+                Text(words == 1 ? L("1 palabra") : Lf("%lld palabras", words))
+                Spacer()
+                Text(L("Guardado automático"))
+            }
+            .font(.system(size: 11.5, weight: .medium))
+            .foregroundColor(Color(hex: "#6F6253"))
+            .padding(.horizontal, 16)
+            .padding(.vertical, 7)
+            .background(Color(hex: "#FFFDF9"))
+            .overlay(Divider(), alignment: .top)
+        }
+    }
+
     private func pageCanvas(_ page: PageData) -> some View {
-        let landscape = page.orientation == "landscape"
-        let ratio: CGFloat = landscape ? 1754.0 / 1240.0 : 1240.0 / 1754.0
-        return GeometryReader { geo in
+        GeometryReader { geo in
             ZStack {
                 Color(hex: "#EFE8DA")
-                ZStack {
-                    Color.white
-                    PaperView(page: page, pdfImage: pdfCache[pdfKey(page)])
-                        .accessibilityElement(children: .ignore)
-                        .accessibilityLabel(accessibilitySummary(page))
-                    PencilCanvasView(
-                        pageId: page.id,
-                        pencilData: page.pencilData,
-                        shapeRecognition: appSettings.settings.shapeRecognition,
-                        tool: pencilTool,
-                        colorHex: pencilTool == .highlighter ? highlighterColorHex : penColorHex,
-                        width: pencilTool == .highlighter ? 18.0 : 3.0,
-                        rulerActive: rulerActive,
-                        onChange: { encoded, size in
-                            updatePage(page.id) { current in
-                                current.pencilData = encoded
-                                current.pencilWidth = Double(size.width)
-                                current.pencilHeight = Double(size.height)
-                                if let data = Data(base64Encoded: encoded), let drawing = try? PKDrawing(data: data) {
-                                    let landscape = current.orientation == "landscape"
-                                    let pw: Double = landscape ? 1754 : 1240
-                                    let ph: Double = landscape ? 1240 : 1754
-                                    let converted = PencilInkConverter.strokes(from: drawing, canvasSize: size, pageWidth: pw, pageHeight: ph)
-                                    current.strokes = current.strokes.filter { $0.source != "ios" } + converted
-                                }
+                ZoomablePageSurface(
+                    page: page,
+                    pdfImage: pdfCache[pdfKey(page)],
+                    paperLabel: accessibilitySummary(page),
+                    shapeRecognition: appSettings.settings.shapeRecognition,
+                    tool: pencilTool,
+                    colorHex: pencilTool == .highlighter ? highlighterColorHex : penColorHex,
+                    width: pencilTool == .highlighter ? 18.0 : 3.0,
+                    rulerActive: rulerActive,
+                    onChange: { encoded, size in
+                        updatePage(page.id) { current in
+                            current.pencilData = encoded
+                            current.pencilWidth = Double(size.width)
+                            current.pencilHeight = Double(size.height)
+                            if let data = Data(base64Encoded: encoded), let drawing = try? PKDrawing(data: data) {
+                                let landscape = current.orientation == "landscape"
+                                let pw: Double = landscape ? 1754 : 1240
+                                let ph: Double = landscape ? 1240 : 1754
+                                let converted = PencilInkConverter.strokes(from: drawing, canvasSize: size, pageWidth: pw, pageHeight: ph)
+                                current.strokes = current.strokes.filter { $0.source != "ios" } + converted
                             }
                         }
-                    )
-                    .id(page.id)
-                }
-                .aspectRatio(ratio, contentMode: .fit)
-                .clipShape(RoundedRectangle(cornerRadius: 2))
-                .shadow(color: .black.opacity(0.18), radius: 8, y: 4)
-                .padding(10)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    }
+                )
+                .id(page.id)
             }
             .frame(width: geo.size.width, height: geo.size.height)
         }
@@ -562,12 +615,14 @@ struct NotebookView: View {
             titleDraft = notebook?.title ?? ""
             showRename = true
         case .addPage:
+            guard !isTextDocument else { return }
             if store.addPage(to: notebookId) != nil {
                 pageIndex = max(0, (store.library.notebooks[notebookId]?.pageIds.count ?? 1) - 1)
             }
         case .share:
             showShare = true
         case .canvasToggle:
+            guard !isTextDocument else { return }
             store.setInfiniteCanvas(notebookId, !infiniteCanvas)
         case .search:
             showSearch = true
@@ -726,6 +781,101 @@ struct SplitNotebookScreen: View {
             .navigationBarBackButtonHidden(true)
         }
         .environmentObject(appSettings)
+    }
+}
+
+/// Paged writing surface with native pinch zoom. PencilKit zooms the ink and reports its
+/// zoom scale and offset; the paper layer applies the same transform so paper and ink stay aligned.
+private struct ZoomablePageSurface: View {
+    let page: PageData
+    let pdfImage: UIImage?
+    let paperLabel: String
+    let shapeRecognition: Bool
+    let tool: PencilToolKind
+    let colorHex: String
+    let width: Double
+    let rulerActive: Bool
+    let onChange: (String, CGSize) -> Void
+
+    @State private var zoom: CGFloat = 1
+    @State private var zoomOffset: CGPoint = .zero
+
+    private var ratio: CGFloat {
+        page.orientation == "landscape" ? 1754.0 / 1240.0 : 1240.0 / 1754.0
+    }
+
+    var body: some View {
+        ZStack(alignment: .topLeading) {
+            Color.white
+            PaperView(page: page, pdfImage: pdfImage)
+                .scaleEffect(zoom, anchor: .topLeading)
+                .offset(x: -zoomOffset.x, y: -zoomOffset.y)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(Text(paperLabel))
+            PencilCanvasView(
+                pageId: page.id,
+                pencilData: page.pencilData,
+                shapeRecognition: shapeRecognition,
+                tool: tool,
+                colorHex: colorHex,
+                width: width,
+                rulerActive: rulerActive,
+                zoomScale: $zoom,
+                zoomOffset: $zoomOffset,
+                onChange: onChange
+            )
+        }
+        .aspectRatio(ratio, contentMode: .fit)
+        .clipShape(RoundedRectangle(cornerRadius: 2))
+        .overlay(alignment: .bottomTrailing) {
+            zoomControls
+                .padding(8)
+        }
+        .shadow(color: .black.opacity(0.18), radius: 8, y: 4)
+        .padding(10)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private var zoomControls: some View {
+        HStack(spacing: 2) {
+            Button {
+                setZoom(zoom - 0.25)
+            } label: {
+                Image(systemName: "minus")
+                    .font(.system(size: 12, weight: .bold))
+                    .frame(width: 30, height: 28)
+            }
+            .disabled(zoom <= 0.751)
+            .accessibilityLabel(Text(L("Alejar")))
+            Button {
+                setZoom(1.0)
+            } label: {
+                Text("\(Int((zoom * 100).rounded()))%")
+                    .font(.system(size: 11.5, weight: .bold))
+                    .frame(minWidth: 44, minHeight: 28)
+            }
+            .accessibilityLabel(Text(L("Restablecer zoom")))
+            Button {
+                setZoom(zoom + 0.25)
+            } label: {
+                Image(systemName: "plus")
+                    .font(.system(size: 12, weight: .bold))
+                    .frame(width: 30, height: 28)
+            }
+            .disabled(zoom >= 2.999)
+            .accessibilityLabel(Text(L("Acercar")))
+        }
+        .foregroundColor(Color(hex: "#274F91"))
+        .padding(.horizontal, 6)
+        .padding(.vertical, 4)
+        .background(Color(hex: "#FFFDF9").opacity(0.94))
+        .clipShape(Capsule(style: .continuous))
+        .shadow(color: .black.opacity(0.16), radius: 4, y: 1)
+        .buttonStyle(.plain)
+    }
+
+    private func setZoom(_ value: CGFloat) {
+        zoom = min(3.0, max(0.75, value))
     }
 }
 
