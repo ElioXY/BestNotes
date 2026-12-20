@@ -226,6 +226,41 @@ class MissionCoreTest {
         InMemoryStorage.failWrites = false
     }
 
+    @Test
+    fun repositoryCreatesTextDocumentsAndRespectsSelectedFolder() {
+        InMemoryStorage.value = null
+        InMemoryStorage.failWrites = false
+        var t = 2000L
+        val repo = LibraryRepository(InMemoryStorage) { t += 10; t }
+        val folder = repo.createFolder("Biología")!!
+
+        val doc = repo.createTextDocument(title = "Resumen", text = "La célula es la unidad básica.", folderId = folder.id)
+        assertTrue(repo.isTextNotebook(doc))
+        assertEquals(folder.id, doc.folderId)
+        val docPage = repo.library.pages.getValue(doc.pageIds.first())
+        assertEquals("text", docPage.kind)
+        assertEquals(app.bestnotes.shared.model.PaperStyle.BLANK, docPage.paper)
+        assertEquals("La célula es la unidad básica.", docPage.typed)
+        assertEquals("Documento de texto", repo.createTextDocument().title)
+        assertNull(repo.createTextDocument(title = "Suelto", folderId = "no-existe").folderId)
+
+        val nb = repo.createNotebook("blank", folderId = folder.id)
+        assertEquals(folder.id, nb.folderId)
+        assertFalse(repo.isTextNotebook(nb))
+        val board = repo.createNotebook("whiteboard", folderId = folder.id)
+        assertTrue(board.infiniteCanvas)
+        assertEquals(folder.id, board.folderId)
+        val pdf = repo.importPdfNotebook("pdf-9", "Apuntes.pdf", 1024L, 2, folderId = folder.id)
+        assertEquals(folder.id, pdf.folderId)
+        assertFalse(repo.isTextNotebook(pdf))
+
+        // Editing the body persists through the shared codec like iOS does.
+        repo.updatePage(docPage.copy(typed = "Texto editado"))
+        val reloaded = LibraryRepository(InMemoryStorage)
+        assertEquals("Texto editado", reloaded.library.pages.getValue(doc.pageIds.first()).typed)
+        assertTrue(reloaded.isTextNotebook(reloaded.library.notebooks.getValue(doc.id)))
+    }
+
     // ── Open codec (backup / export data) ─────────────────────────────────
 
     @Test
@@ -400,6 +435,9 @@ class MissionCoreTest {
         assertEquals("Saved automatically", AppStrings.translate("Guardado automático", "en"))
         assertEquals("%lld words", AppStrings.translate("%lld palabras", "en"))
         assertEquals("Reset zoom", AppStrings.translate("Restablecer zoom", "en"))
+        assertEquals("3 words", AppStrings.translateDynamic("3 palabras", "en"))
+        assertEquals("1 word", AppStrings.translateDynamic("1 palabra", "en"))
+        assertEquals("12 words", AppStrings.translateDynamic("12 palabras", "en"))
         assertEquals("Privacy policy", AppStrings.translateDynamic("Política de privacidad", "en"))
         assertEquals("Page 4", AppStrings.translateDynamic("Página 4", "en"))
         assertEquals("Page 2 of 9", AppStrings.translateDynamic("Página 2 de 9", "en"))

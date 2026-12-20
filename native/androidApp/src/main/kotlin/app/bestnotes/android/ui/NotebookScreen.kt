@@ -17,6 +17,8 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -27,6 +29,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
@@ -92,6 +95,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -110,6 +114,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
@@ -233,6 +238,7 @@ fun NotebookScreen(
     val recorder = remember { Recorder(context) }
 
     val page = pages.getOrNull(pageIndex)
+    val isTextDocument = page?.kind == "text"
     val pageId = page?.id ?: "none"
     var undoStack by remember(pageId) { mutableStateOf<List<Page>>(emptyList()) }
     var redoStack by remember(pageId) { mutableStateOf<List<Page>>(emptyList()) }
@@ -280,6 +286,7 @@ fun NotebookScreen(
     }
 
     val nb = notebook ?: return
+    val headerShortcuts = if (isTextDocument) listOf(TopBarShortcut.RENAME, TopBarShortcut.SHARE) else topBarShortcuts
 
     fun setPomodoroMinutes(minutes: Int) {
         val next = Pomodoro.clampMinutes(minutes)
@@ -482,11 +489,11 @@ fun NotebookScreen(
     fun runTopBarShortcut(shortcut: TopBarShortcut) {
         when (shortcut) {
             TopBarShortcut.SEARCH -> showSearch = true
-            TopBarShortcut.CANVAS -> toggleInfiniteCanvas()
+            TopBarShortcut.CANVAS -> if (!isTextDocument) toggleInfiniteCanvas()
             TopBarShortcut.PAGES -> showPages = true
             TopBarShortcut.SHARE -> showShare = true
             TopBarShortcut.RENAME -> showRename = true
-            TopBarShortcut.ADD_PAGE -> {
+            TopBarShortcut.ADD_PAGE -> if (!isTextDocument) {
                 repository.addPage(notebookId)
                 refreshPages(pages.size)
             }
@@ -537,16 +544,22 @@ fun NotebookScreen(
                 Column(modifier = Modifier.weight(1f).clickable { showRename = true }) {
                     Text(nb.title, fontSize = if (compact) 13.5.sp else 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(
-                        "${pages.size} ${if (pages.size == 1) "página" else "páginas"} · ${pageIndex + 1}",
+                        if (isTextDocument) "Documento de texto"
+                        else "${pages.size} ${if (pages.size == 1) "página" else "páginas"} · ${pageIndex + 1}",
                         fontSize = 10.5.sp,
                         color = Color.White.copy(alpha = 0.75f),
                     )
                 }
                 if (compact) {
-                    IconButton(onClick = { toggleInfiniteCanvas() }) { Icon(Icons.Rounded.ZoomOutMap, contentDescription = AppStrings.t(if (infinite) "canvas.paged" else "canvas.infinite", language)) }
-                    IconButton(onClick = { showPages = true }) { Icon(Icons.Rounded.Description, contentDescription = "Páginas y papel") }
+                    if (isTextDocument) {
+                        IconButton(onClick = { showRename = true }) { Icon(Icons.Rounded.Edit, contentDescription = "Renombrar cuaderno") }
+                        IconButton(onClick = { showShare = true }) { Icon(Icons.Rounded.Share, contentDescription = "Compartir") }
+                    } else {
+                        IconButton(onClick = { toggleInfiniteCanvas() }) { Icon(Icons.Rounded.ZoomOutMap, contentDescription = AppStrings.t(if (infinite) "canvas.paged" else "canvas.infinite", language)) }
+                        IconButton(onClick = { showPages = true }) { Icon(Icons.Rounded.Description, contentDescription = "Páginas y papel") }
+                    }
                 } else {
-                    for (shortcut in topBarShortcuts) {
+                    for (shortcut in headerShortcuts) {
                         val label = when (shortcut) {
                             TopBarShortcut.CANVAS -> AppStrings.t(if (infinite) "canvas.paged" else "canvas.infinite", language)
                             TopBarShortcut.RECORD -> if (recording) "Detener grabación" else "Grabar audio"
@@ -681,11 +694,11 @@ fun NotebookScreen(
 
         } // toolbarExpanded
         } // toolsBlock
-        if (!toolbarBottom) toolsBlock()
+        if (!isTextDocument && !toolbarBottom) toolsBlock()
 
         // ── Recordings and recording status ─────────────────────────────────
         val recs = page?.recordings.orEmpty()
-        if (recording || recs.isNotEmpty()) {
+        if (!isTextDocument && (recording || recs.isNotEmpty())) {
             Surface(color = MaterialTheme.colorScheme.surfaceVariant) {
                 Row(
                     modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 10.dp, vertical = 5.dp),
@@ -731,8 +744,22 @@ fun NotebookScreen(
             }
         }
 
-        // ── Page canvas ─────────────────────────────────────────────────────
-        if (page == null) {
+        // ── Page canvas / text document editor ──────────────────────────────
+        if (isTextDocument && page != null) {
+            TextDocumentEditor(
+                text = page.typed.orEmpty(),
+                onTextChange = { next ->
+                    val current = pages.getOrNull(pageIndex)
+                    if (current != null && current.typed.orEmpty() != next) {
+                        val updated = current.copy(typed = next)
+                        pages = pages.toMutableList().also { if (pageIndex in it.indices) it[pageIndex] = updated }
+                        repository.updatePage(updated)
+                        onLibraryChanged()
+                    }
+                },
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+            )
+        } else if (page == null) {
             Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                 Text("Esta página no está disponible.")
             }
@@ -925,7 +952,7 @@ fun NotebookScreen(
                 }
             }
         }
-        if (toolbarBottom) toolsBlock()
+        if (!isTextDocument && toolbarBottom) toolsBlock()
     }
         floating?.let { target ->
             FloatingWebWindow(target = target, onClose = { floating = null })
@@ -1144,6 +1171,66 @@ fun NotebookScreen(
             text = { Text(text) },
             confirmButton = { TextButton(onClick = { notice = null }) { Text("Aceptar") } },
         )
+    }
+}
+
+@Composable
+private fun TextDocumentEditor(
+    text: String,
+    onTextChange: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val scroll = rememberScrollState()
+    val words = remember(text) {
+        if (text.isBlank()) 0 else text.trim().split(Regex("\\s+")).count { it.isNotEmpty() }
+    }
+    Column(modifier = modifier.background(Color(0xFFEFE8DA)).imePadding()) {
+        Box(modifier = Modifier.weight(1f).fillMaxWidth().padding(12.dp)) {
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = Color(0xFFFFFDF9),
+                shadowElevation = 4.dp,
+                modifier = Modifier.fillMaxSize(),
+            ) {
+                Box(modifier = Modifier.fillMaxSize().verticalScroll(scroll)) {
+                    if (text.isEmpty()) {
+                        Text(
+                            "Empieza a escribir…",
+                            color = Color(0xFF9A8F80),
+                            fontSize = 16.sp,
+                            modifier = Modifier.padding(horizontal = 18.dp, vertical = 18.dp),
+                        )
+                    }
+                    BasicTextField(
+                        value = text,
+                        onValueChange = onTextChange,
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 14.dp).defaultMinSize(minHeight = 240.dp),
+                        textStyle = TextStyle(fontSize = 16.sp, lineHeight = 26.sp, color = Color(0xFF241C14)),
+                        cursorBrush = SolidColor(GnBlue),
+                    )
+                }
+            }
+        }
+        Surface(color = Color(0xFFFFFDF9), tonalElevation = 1.dp) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 7.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    if (words == 1) "1 palabra" else "$words palabras",
+                    fontSize = 11.5.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = Color(0xFF6F6253),
+                )
+                Spacer(Modifier.weight(1f))
+                Text(
+                    "Guardado automático",
+                    fontSize = 11.5.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = Color(0xFF6F6253),
+                )
+            }
+        }
     }
 }
 
