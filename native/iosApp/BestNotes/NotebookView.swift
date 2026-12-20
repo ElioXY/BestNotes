@@ -17,6 +17,7 @@ struct NotebookView: View {
     @State private var splitRightId: String? = nil
     @State private var floating: FloatingTarget? = nil
     @StateObject private var pomodoro = PomodoroController()
+    @StateObject private var ai = AIAssistantController()
 
     @State private var pageIndex = 0
     @State private var showRename = false
@@ -77,6 +78,14 @@ struct NotebookView: View {
             }
             if pomodoro.visible {
                 FloatingPomodoroView(controller: pomodoro)
+            }
+            if ai.floating {
+                AIFloatingView(
+                    ai: ai,
+                    pageText: pageText(page),
+                    onInsert: { insertAiText($0) },
+                    onClose: { ai.floating = false }
+                )
             }
         }
         .navigationTitle(compact ? "" : (notebook?.title ?? L("Cuaderno")))
@@ -147,8 +156,16 @@ struct NotebookView: View {
             Text(notice.map { L($0) } ?? L(audio.errorMessage ?? ""))
         }
         .sheet(isPresented: $showAi) {
-            AIAssistantSheet(pageText: pageText(page), onInsert: { insertAiText($0) })
-                .environmentObject(appSettings)
+            AIAssistantSheet(
+                ai: ai,
+                pageText: pageText(page),
+                onInsert: { insertAiText($0) },
+                onOpenFloating: {
+                    showAi = false
+                    ai.floating = true
+                }
+            )
+            .environmentObject(appSettings)
         }
         .sheet(isPresented: $showSticker) {
             StickerSheet { addSticker($0) }

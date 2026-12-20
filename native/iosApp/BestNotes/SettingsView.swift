@@ -51,7 +51,7 @@ struct SettingsView: View {
                 }
 
                 Section {
-                    Text("BestNotes 2.2.6 · Apps nativas Android e iOS con lógica KMP compartida.")
+                    Text("BestNotes 2.2.7 · Apps nativas Android e iOS con lógica KMP compartida.")
                         .font(.footnote)
                         .foregroundColor(.secondary)
                 }

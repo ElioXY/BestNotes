@@ -157,9 +157,9 @@ jobs:
       - name: Create or update GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          name: BestNotes 2.2.6 (nativo, listo para tiendas)
+          name: BestNotes 2.2.7 (nativo, listo para tiendas)
           body: |
-            ## BestNotes 2.2.6 nativo — listo para tiendas
+            ## BestNotes 2.2.7 nativo — listo para tiendas
 
             Apps nativas para Android e iOS. La interfaz usa Jetpack Compose y SwiftUI; no usa HTML/CSS.
 
@@ -174,7 +174,10 @@ jobs:
             - AAB firmado para Google Play (Play App Signing) e IPA con `PrivacyInfo.xcprivacy` y `ITSAppUsesNonExemptEncryption = false`.
             - Workflow `iOS App Store (signed)` listo para archivar y subir a TestFlight cuando se añadan los secretos de Apple Developer.
 
-            ### Novedades 2.2.6
+            ### Novedades 2.2.7
+            - **Asistente de IA flotante:** la IA se puede abrir en una ventana flotante arrastrable sobre la página con el botón «Abrir en flotante» de la hoja (iOS) o del diálogo (Android). La ventana se queda abierta mientras escribes, conserva la conversación y permite Resumir, Corregir, Traducir, Preguntar, Limpiar e Insertar en la página sin volver a abrir el asistente.
+
+            ### Incluido desde 2.2.6
             - **Pomodoro personalizable y flotante:** el tiempo de concentración se puede ajustar de 5 a 180 minutos (presets de 5, 15, 25, 45 y 60 min y pasos de 5 con − / +). Al pulsar Iniciar, el temporizador se muestra en una ventanita flotante sobre la página que se puede arrastrar, con pausa, reinicio, barra de progreso y aviso «¡Tiempo!» al terminar. Sigue funcionando mientras escribes y el tiempo elegido se recuerda.
             - **Navegador y YouTube flotantes más directos:** nuevos botones «Navegador» y «YouTube» en el menú «Más» de iOS y en la barra de herramientas de Android que abren la ventana flotante (arrastrable y redimensionable) con barra de direcciones. Acepta direcciones web, búsquedas y enlaces de YouTube. La sección «Navegador y YouTube» de Estudio sigue abriendo las mismas ventanas flotantes.
 
