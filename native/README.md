@@ -26,8 +26,8 @@ Apps nativas reales para Android e iOS. La interfaz usa Jetpack Compose y SwiftU
 - Ajustes: tema, IA, sincronización, papel, copias de seguridad y dispositivo.
 
 ### Cuaderno
-- **Android:** pluma, bolígrafo y pincel con presión, subrayador, borrador de trazos, lazo con selección y movimiento, texto, cinta, puntero láser, regla con ajuste, zoom 75–300 %, deshacer/rehacer.
-- **iOS:** motor PencilKit nativo (Apple Pencil, presión, inclinación, goma, lazo, regla y barra de herramientas del sistema) y zoom nativo.
+- **Android:** pluma, bolígrafo y pincel con presión, subrayador, borrador de trazos, lazo con selección y movimiento, texto, cinta, puntero láser, regla con ajuste, zoom 75–300 % con los botones o con pinza de dos dedos y paneo con dos dedos, deshacer/rehacer.
+- **iOS:** motor PencilKit nativo (Apple Pencil, presión, inclinación, goma, lazo, regla y barra de herramientas del sistema) y zoom nativo con pinza de dos dedos.
 - **Vista dividida:** abre dos cuadernos a la vez, en paralelo, con lienzo y herramientas propias en cada panel. Se abre desde Herramientas de estudio → «Dos notas a la vez».
 - **Formas automáticas:** con la opción activada (Ajustes → Escritura y papel), un trazo de bolígrafo se convierte en línea, cuadrado, rectángulo, triángulo, rombo, paralelogramo, trapecio, pentágono, hexágono, heptágono, octágono, círculo, elipse, estrella, destello o corazón. Android reconoce al levantar el lápiz; iOS espera una pausa breve y sustituye el trazo. Ambos usan el mismo reconocedor Kotlin compartido.
 - **Tinta entre plataformas:** los trazos de PencilKit se guardan también como vectores en `page.strokes` y se ven en Android. Los trazos de Android se dibujan en iOS en la capa de papel y se exportan a PDF. La tinta de PencilKit conserva su edición nativa en iOS.
@@ -69,7 +69,7 @@ Apps nativas reales para Android e iOS. La interfaz usa Jetpack Compose y SwiftU
 - Política de privacidad pública: https://elioxy.github.io/BestNotes/privacy.html
 - En la app: **Ajustes → Privacidad y soporte** abre la política de privacidad y el soporte en Android e iOS.
 - Guía de publicación, firma y secretos: `docs/PUBLISH.md`; ficha de tienda: `docs/STORE.md`.
-- El release `v2.2.2` incluye `BestNotes-android.apk`, `BestNotes-android.aab` (firmado para Google Play) y `BestNotes-unsigned.ipa` (con `PrivacyInfo.xcprivacy`).
+- El release `v2.2.3` incluye `BestNotes-android.apk`, `BestNotes-android.aab` (firmado para Google Play) y `BestNotes-unsigned.ipa` (con `PrivacyInfo.xcprivacy`).
 
 ## Compilar
 

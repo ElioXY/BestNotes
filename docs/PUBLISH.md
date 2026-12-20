@@ -22,10 +22,10 @@ La página pública se genera desde `docs/` con el workflow `.github/workflows/p
 
 ## Versión de tienda
 
-- Versión: **2.2.2**, número de build **222** en Android e iOS.
+- Versión: **2.2.3**, número de build **223** en Android e iOS.
 - Android: `app.bestnotes`, Android 10 o superior (minSdk 29), target 36.
 - iOS: `app.bestnotes.ios`, iPadOS 16.0 o superior, iPhone y iPad (familia 1,2).
-- Build de tienda: release **v2.2.2** en GitHub Releases con:
+- Build de tienda: release **v2.2.3** en GitHub Releases con:
   - `BestNotes-android.aab`: **firmado con la clave de subida**, listo para Google Play Console.
   - `BestNotes-android.apk`: firmado, para instalar directamente.
   - `BestNotes-unsigned.ipa`: compilado sin firmar (para firmar con Apple ID o con la cuenta de desarrollador).
@@ -101,7 +101,7 @@ No se puede firmar una IPA de App Store sin un certificado de distribución de u
 ## Comprobaciones antes de enviar a revisión
 
 - [ ] URL de privacidad abre en un navegador sin sesión (`https://elioxy.github.io/BestNotes/privacy.html`).
-- [ ] El AAB `BestNotes-android.aab` del release v2.2.2 se sube sin errores a Play Console.
+- [ ] El AAB `BestNotes-android.aab` del release v2.2.3 se sube sin errores a Play Console.
 - [ ] Datos de seguridad de Play y privacidad de App Store marcados como «no se recopilan datos».
 - [ ] Capturas de pantalla de Android (teléfono y tablet) y de iOS (iPhone e iPad) subidas.
 - [ ] Prueba de 10 minutos con dedo y Apple Pencil/S Pen en dispositivos reales.

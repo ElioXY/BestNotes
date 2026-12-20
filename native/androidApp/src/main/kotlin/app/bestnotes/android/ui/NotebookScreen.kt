@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -80,9 +81,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.asImageBitmap
@@ -94,11 +97,16 @@ import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -140,6 +148,16 @@ import app.bestnotes.shared.model.pageSize
 import kotlinx.coroutines.delay
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.roundToInt
+
+/** Snapshot of the two-finger pan/zoom gesture on the paged canvas. */
+private class PagedNav {
+    var screenX = 0f
+    var screenY = 0f
+    var startZoom = 1f
+    var fracX = 0.5f
+    var fracY = 0.5f
+}
 
 @Composable
 fun NotebookScreen(
@@ -654,17 +672,51 @@ fun NotebookScreen(
                     (maxWidth.value - 24f) / pw.toFloat(),
                     (maxHeight.value - 24f) / ph.toFloat(),
                 ).coerceAtLeast(0.05f)
-                val pageWidth = (pw * fit * zoom).dp
-                val pageHeight = (ph * fit * zoom).dp
-                val vScroll = rememberScrollState()
-                val hScroll = rememberScrollState()
+                val density = LocalDensity.current
+                val view = LocalView.current
+                // Viewport pan/zoom: baseW/baseH are the page size in pixels at 100 % zoom.
+                // When the zoomed page is larger than the viewport, scroll is the top-left
+                // of the viewport in content pixels; otherwise the page stays centred.
+                val baseW = with(density) { (pw * fit).dp.toPx() }.coerceAtLeast(1f)
+                val baseH = with(density) { (ph * fit).dp.toPx() }.coerceAtLeast(1f)
+                val viewportW = with(density) { maxWidth.toPx() }.coerceAtLeast(1f)
+                val viewportH = with(density) { maxHeight.toPx() }.coerceAtLeast(1f)
+                val contentW = baseW * zoom
+                val contentH = baseH * zoom
+                var scroll by remember(page.id) { mutableStateOf(Offset.Zero) }
+                var viewportOrigin by remember { mutableStateOf(IntOffset.Zero) }
+                val nav = remember(page.id) { PagedNav() }
+
+                fun clampOffset(value: Offset, z: Float): Offset {
+                    val w = baseW * z
+                    val h = baseH * z
+                    return Offset(
+                        value.x.coerceIn(0f, max(0f, w - viewportW)),
+                        value.y.coerceIn(0f, max(0f, h - viewportH)),
+                    )
+                }
+
+                // Zoom changed from the dock or the keyboard: keep the scroll inside bounds.
+                LaunchedEffect(zoom) { scroll = clampOffset(scroll, zoom) }
+
+                val scrollX = if (contentW > viewportW) scroll.x.coerceIn(0f, contentW - viewportW) else 0f
+                val scrollY = if (contentH > viewportH) scroll.y.coerceIn(0f, contentH - viewportH) else 0f
+                val left = if (contentW > viewportW) -scrollX else (viewportW - contentW) / 2f
+                val top = if (contentH > viewportH) -scrollY else (viewportH - contentH) / 2f
+
                 Box(
-                    modifier = Modifier.fillMaxSize().verticalScroll(vScroll).horizontalScroll(hScroll),
-                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .clipToBounds()
+                        .onGloballyPositioned { coords ->
+                            val pos = coords.positionInRoot()
+                            viewportOrigin = IntOffset(pos.x.roundToInt(), pos.y.roundToInt())
+                        },
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(pageWidth, pageHeight)
+                            .offset { IntOffset((left + 0.5f).toInt(), (top + 0.5f).toInt()) }
+                            .size(with(density) { contentW.toDp() }, with(density) { contentH.toDp() })
                             .then(if (quality.shadows) Modifier.shadow(6.dp, RectangleShape) else Modifier)
                             .clip(RectangleShape)
                             .semantics { contentDescription = pageAccessibilitySummary(page, language) },
@@ -693,6 +745,39 @@ fun NotebookScreen(
                             onTextTap = { p ->
                                 pendingTextPoint = p
                                 textDraft = ""
+                            },
+                            onNavStart = { rawX, rawY ->
+                                // Two fingers: remember the page point under them and the
+                                // viewport origin in screen coordinates.
+                                val loc = IntArray(2)
+                                view.getLocationOnScreen(loc)
+                                nav.screenX = (loc[0] + viewportOrigin.x).toFloat()
+                                nav.screenY = (loc[1] + viewportOrigin.y).toFloat()
+                                val z0 = zoom
+                                val w0 = baseW * z0
+                                val h0 = baseH * z0
+                                val sx0 = scroll.x.coerceIn(0f, max(0f, w0 - viewportW))
+                                val sy0 = scroll.y.coerceIn(0f, max(0f, h0 - viewportH))
+                                val left0 = if (w0 > viewportW) -sx0 else (viewportW - w0) / 2f
+                                val top0 = if (h0 > viewportH) -sy0 else (viewportH - h0) / 2f
+                                val vx = rawX - nav.screenX
+                                val vy = rawY - nav.screenY
+                                nav.startZoom = z0
+                                nav.fracX = ((vx - left0) / w0).coerceIn(0f, 1f)
+                                nav.fracY = ((vy - top0) / h0).coerceIn(0f, 1f)
+                            },
+                            onNavMove = { rawX, rawY, factor ->
+                                // Pinch + two-finger pan around the fingers, clamped to
+                                // the 75 %..300 % zoom range of the dock.
+                                val z1 = (nav.startZoom * factor).coerceIn(0.75f, 3f)
+                                val w1 = baseW * z1
+                                val h1 = baseH * z1
+                                val vx = rawX - nav.screenX
+                                val vy = rawY - nav.screenY
+                                val nx = if (w1 > viewportW) (nav.fracX * w1 - vx).coerceIn(0f, w1 - viewportW) else 0f
+                                val ny = if (h1 > viewportH) (nav.fracY * h1 - vy).coerceIn(0f, h1 - viewportH) else 0f
+                                zoom = z1
+                                scroll = Offset(nx, ny)
                             },
                         )
                     }

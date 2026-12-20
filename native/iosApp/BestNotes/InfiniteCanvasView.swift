@@ -41,16 +41,93 @@ private final class InfiniteTileCache {
     }
 }
 
-/// UIKit gesture overlay: one finger draws (tap or drag), two fingers pan, pinch zooms.
-/// Drawing points come from the single-finger recognizer; two-finger gestures cancel any
-/// stroke in progress so a pan never leaves ink behind.
+/// UIKit touch overlay: one finger draws (tap or drag) from raw touch events; two fingers
+/// pan and pinch zooms with gesture recognizers. Raw touches start the stroke immediately,
+/// and a second finger cancels it, so a pinch never loses to a pan threshold and never
+/// leaves ink behind. After a pinch, the remaining finger does not draw again until lifted.
+fileprivate final class InfiniteTouchView: UIView {
+    var onDrawBegan: (CGPoint) -> Void = { _ in }
+    var onDrawMoved: (CGPoint) -> Void = { _ in }
+    var onDrawEnded: (CGPoint) -> Void = { _ in }
+    var onDrawCancelled: () -> Void = {}
+
+    /// True while the two-finger pan/pinch recognizers own the touches.
+    var navigationActive = false {
+        didSet {
+            guard navigationActive != oldValue else { return }
+            activeTouches.removeAll()
+            if navigationActive {
+                multiTouch = true
+                onDrawCancelled()
+            } else {
+                multiTouch = false
+            }
+        }
+    }
+
+    private var activeTouches = Set<UITouch>()
+    private var multiTouch = false
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        backgroundColor = .clear
+        isMultipleTouchEnabled = true
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
+        guard !navigationActive else { return }
+        activeTouches.formUnion(touches)
+        if activeTouches.count > 1 || multiTouch {
+            if !multiTouch {
+                multiTouch = true
+                onDrawCancelled()
+            }
+            return
+        }
+        if let touch = touches.first {
+            onDrawBegan(touch.location(in: self))
+        }
+    }
+
+    override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) {
+        guard !navigationActive, !multiTouch, activeTouches.count == 1, let touch = touches.first else { return }
+        let samples = event?.coalescedTouches(for: touch) ?? [touch]
+        for sample in samples {
+            onDrawMoved(sample.location(in: self))
+        }
+    }
+
+    override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
+        activeTouches.subtract(touches)
+        guard !navigationActive else { return }
+        if multiTouch {
+            if activeTouches.isEmpty { multiTouch = false }
+            return
+        }
+        guard activeTouches.isEmpty, let touch = touches.first else { return }
+        onDrawEnded(touch.location(in: self))
+    }
+
+    override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) {
+        activeTouches.subtract(touches)
+        if activeTouches.isEmpty {
+            multiTouch = false
+            onDrawCancelled()
+        } else {
+            multiTouch = true
+        }
+    }
+}
+
 fileprivate struct InfiniteGestureOverlay: UIViewRepresentable {
     var onDrawBegan: (CGPoint) -> Void
     var onDrawMoved: (CGPoint) -> Void
     var onDrawEnded: (CGPoint) -> Void
     var onDrawCancelled: () -> Void
-    var onDrawTapped: (CGPoint) -> Void
-    var onTwoFingerBegan: () -> Void
     var onPanChanged: (CGSize) -> Void
     var onZoomChanged: (CGFloat, CGPoint) -> Void
 
@@ -58,73 +135,55 @@ fileprivate struct InfiniteGestureOverlay: UIViewRepresentable {
         InfiniteGestureCoordinator(self)
     }
 
-    func makeUIView(context: Context) -> UIView {
-        let view = UIView()
-        view.backgroundColor = .clear
-        view.isMultipleTouchEnabled = true
+    func makeUIView(context: Context) -> InfiniteTouchView {
+        let view = InfiniteTouchView()
         let coordinator = context.coordinator
-
-        let draw = UIPanGestureRecognizer(target: coordinator, action: #selector(InfiniteGestureCoordinator.handleDraw(_:)))
-        draw.minimumNumberOfTouches = 1
-        draw.maximumNumberOfTouches = 1
-        draw.delegate = coordinator
-
-        let tap = UITapGestureRecognizer(target: coordinator, action: #selector(InfiniteGestureCoordinator.handleTap(_:)))
-        tap.numberOfTouchesRequired = 1
-        tap.delegate = coordinator
+        coordinator.touchView = view
 
         let pan = UIPanGestureRecognizer(target: coordinator, action: #selector(InfiniteGestureCoordinator.handlePan(_:)))
         pan.minimumNumberOfTouches = 2
         pan.maximumNumberOfTouches = 2
         pan.delegate = coordinator
+        pan.cancelsTouchesInView = true
 
         let pinch = UIPinchGestureRecognizer(target: coordinator, action: #selector(InfiniteGestureCoordinator.handlePinch(_:)))
         pinch.delegate = coordinator
+        pinch.cancelsTouchesInView = true
 
-        view.addGestureRecognizer(draw)
-        view.addGestureRecognizer(tap)
+        coordinator.pan = pan
+        coordinator.pinch = pinch
         view.addGestureRecognizer(pan)
         view.addGestureRecognizer(pinch)
+        apply(to: view)
         return view
     }
 
-    func updateUIView(_ uiView: UIView, context: Context) {
+    func updateUIView(_ uiView: InfiniteTouchView, context: Context) {
         context.coordinator.parent = self
+        apply(to: uiView)
+    }
+
+    private func apply(to view: InfiniteTouchView) {
+        view.onDrawBegan = onDrawBegan
+        view.onDrawMoved = onDrawMoved
+        view.onDrawEnded = onDrawEnded
+        view.onDrawCancelled = onDrawCancelled
     }
 }
 
 fileprivate final class InfiniteGestureCoordinator: NSObject, UIGestureRecognizerDelegate {
     var parent: InfiniteGestureOverlay
+    weak var touchView: InfiniteTouchView?
+    weak var pan: UIPanGestureRecognizer?
+    weak var pinch: UIPinchGestureRecognizer?
 
     init(_ parent: InfiniteGestureOverlay) {
         self.parent = parent
     }
 
-    @objc func handleDraw(_ gesture: UIPanGestureRecognizer) {
-        let location = gesture.location(in: gesture.view)
-        switch gesture.state {
-        case .began:
-            parent.onDrawBegan(location)
-        case .changed:
-            parent.onDrawMoved(location)
-        case .ended:
-            parent.onDrawEnded(location)
-        case .cancelled, .failed:
-            parent.onDrawCancelled()
-        default:
-            break
-        }
-    }
-
-    @objc func handleTap(_ gesture: UITapGestureRecognizer) {
-        guard gesture.state == .ended else { return }
-        parent.onDrawTapped(gesture.location(in: gesture.view))
-    }
-
     @objc func handlePan(_ gesture: UIPanGestureRecognizer) {
         switch gesture.state {
         case .began:
-            parent.onTwoFingerBegan()
             gesture.setTranslation(.zero, in: gesture.view)
         case .changed:
             let translation = gesture.translation(in: gesture.view)
@@ -133,30 +192,37 @@ fileprivate final class InfiniteGestureCoordinator: NSObject, UIGestureRecognize
         default:
             break
         }
+        updateNavigation()
     }
 
     @objc func handlePinch(_ gesture: UIPinchGestureRecognizer) {
-        guard gesture.state == .changed else { return }
-        let factor = gesture.scale
-        gesture.scale = 1
-        parent.onZoomChanged(factor, gesture.location(in: gesture.view))
+        if gesture.state == .changed {
+            let factor = gesture.scale
+            gesture.scale = 1
+            parent.onZoomChanged(factor, gesture.location(in: gesture.view))
+        }
+        updateNavigation()
     }
 
-    /// Two-finger pan and pinch may run together. The single-finger draw and tap never run
-    /// together with other recognizers.
+    /// Keeps the touch view blocked while either two-finger recognizer is running.
+    private func updateNavigation() {
+        let panState = pan?.state
+        let pinchState = pinch?.state
+        let active = panState == .began || panState == .changed || pinchState == .began || pinchState == .changed
+        if let view = touchView, view.navigationActive != active {
+            view.navigationActive = active
+        }
+    }
+
+    /// Two-finger pan and pinch run together; nothing else recognizes at the same time.
     func gestureRecognizer(
         _ gestureRecognizer: UIGestureRecognizer,
         shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer
     ) -> Bool {
-        let first = gestureRecognizer as? UIPanGestureRecognizer
-        let second = otherGestureRecognizer as? UIPanGestureRecognizer
-        let firstDraw = first?.maximumNumberOfTouches == 1
-        let secondDraw = second?.maximumNumberOfTouches == 1
-        if firstDraw || secondDraw { return false }
-        if gestureRecognizer is UITapGestureRecognizer || otherGestureRecognizer is UITapGestureRecognizer {
-            return false
-        }
-        return true
+        let oneIsPinch = gestureRecognizer is UIPinchGestureRecognizer || otherGestureRecognizer is UIPinchGestureRecognizer
+        let otherIsTwoFingerPan = (gestureRecognizer as? UIPanGestureRecognizer)?.minimumNumberOfTouches == 2
+            || (otherGestureRecognizer as? UIPanGestureRecognizer)?.minimumNumberOfTouches == 2
+        return oneIsPinch && otherIsTwoFingerPan
     }
 }
 
@@ -228,11 +294,6 @@ struct InfiniteCanvasView: View {
                             commitStroke()
                         },
                         onDrawCancelled: { draft = [] },
-                        onDrawTapped: { point in
-                            draft = [point]
-                            commitStroke()
-                        },
-                        onTwoFingerBegan: { draft = [] },
                         onPanChanged: { translation in
                             offset = CGSize(
                                 width: offset.width + translation.width,

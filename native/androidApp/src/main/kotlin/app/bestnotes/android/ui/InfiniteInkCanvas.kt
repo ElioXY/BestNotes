@@ -327,6 +327,8 @@ fun InfiniteInkCanvas(
                     }
                     MotionEvent.ACTION_POINTER_DOWN -> {
                         // Second finger: discard the stroke in progress and switch to pan/zoom.
+                        // Erase edits already applied stay committed.
+                        if (drag.mode == MODE_ERASE && drag.changed) onStrokesCommit(draftStrokes)
                         drag.builder = null
                         drag.active = null
                         activeStroke = null
